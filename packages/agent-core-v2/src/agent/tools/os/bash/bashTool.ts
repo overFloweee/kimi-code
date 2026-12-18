@@ -44,7 +44,7 @@ import bashDescriptionTemplate from './bash.md?raw';
 import {
   BASH_INTERRUPTED_BY_USER,
   type BashInput,
-  BashInputSchema,
+  createBashInputSchema,
   DEFAULT_TIMEOUT_S,
   IBashTool,
   isBashUserCancellation,
@@ -60,7 +60,7 @@ const OUTPUT_FILE_SIZE_CHECK_MS = 5_000;
 const READ_ONLY_PARSE_OPTIONS = { timeoutMs: 500, maxNodes: 10_000 } as const;
 
 const BACKGROUND_GUIDANCE =
-  'For long-running builds, tests, watchers, or servers that the conversation should not wait on, set `run_in_background=true` with a short `description`; the call returns a task ID. Background commands run without a timeout by default. You are notified automatically when the task completes, so return control to the user instead of waiting on it. Use `TaskList` to check running tasks, `TaskOutput` to wait or read incremental output (`timeout: 0` for a snapshot), and `TaskStop` only to cancel.';
+  'For long-running builds, tests, watchers, or servers that the conversation should not wait on, set `run_in_background=true` with a short `description`; the call returns a task ID. Background commands run without a timeout by default. You are notified automatically when the task completes. Use `TaskList` to check running tasks, `TaskOutput` to wait or read incremental output (`timeout: 0` for a snapshot), and `TaskStop` only to cancel.';
 
 const TIMEOUT_MOVES_TO_BACKGROUND =
   'Set `timeout` for possibly long-running commands. A foreground command that hits its timeout is moved to the background instead of being killed, and you are notified when it completes. The user can also move a running foreground command to the background at any time.';
@@ -97,7 +97,10 @@ async function disposeProcess(proc: IHostProcess): Promise<void> {
 export class BashTool implements IBashTool {
   declare readonly _serviceBrand: undefined;
   readonly name = 'Bash' as const;
-  readonly parameters: Record<string, unknown> = toInputJsonSchema(BashInputSchema);
+  private cachedParameters?: {
+    readonly autoBackgroundOnTimeout: boolean;
+    readonly schema: Record<string, unknown>;
+  };
 
   constructor(
     @IAgentEnvironmentService private readonly environment: IAgentEnvironmentService,
@@ -117,6 +120,17 @@ export class BashTool implements IBashTool {
     const configuredS = resolveAgentTaskConfig(this.config)?.bashTaskTimeoutS;
     if (configuredS === undefined) return 0;
     return configuredS * MS_PER_SECOND;
+  }
+
+  get parameters(): Record<string, unknown> {
+    const autoBackgroundOnTimeout = this.autoBackgroundOnTimeout();
+    if (this.cachedParameters?.autoBackgroundOnTimeout !== autoBackgroundOnTimeout) {
+      this.cachedParameters = {
+        autoBackgroundOnTimeout,
+        schema: toInputJsonSchema(createBashInputSchema(autoBackgroundOnTimeout)),
+      };
+    }
+    return this.cachedParameters.schema;
   }
 
   get description(): string {
