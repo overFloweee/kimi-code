@@ -80,7 +80,8 @@ import { stripSkillPrefix, skillCommandArgs } from '@moonshot-ai/app-core/lib';
 import { TOWER_STATUS_PROMPT, TOWER_TEARDOWN_PROMPT } from '@moonshot-ai/app-core/lib';
 import { useSessionMentions } from '@moonshot-ai/app-core/composables';
 import { sessionDisplayStatus, type SessionDisplayStatus } from '@moonshot-ai/app-core/lib';
-import { Icon, IconButton, StatusDot } from '@moonshot-ai/app-ui';
+import { Icon, IconButton, inAppMenuOpen, StatusDot } from '@moonshot-ai/app-ui';
+import { isBrowserHostOccluded } from './lib/browserHostOcclusion';
 import { hasCustomTitleBar, hasDesktopBridge, isMacosDesktop, isWindowsDesktop } from '@moonshot-ai/app-core/lib';
 import CustomTitleBar from './components/window/CustomTitleBar.vue';
 import HistoryNavButtons from './components/window/HistoryNavButtons.vue';
@@ -1683,7 +1684,14 @@ watch(
   { immediate: true, flush: 'sync' },
 );
 onUnmounted(() => setBrowserSeeThroughCovered(false));
-const browserOccluded = computed(() => !initialized.value || interruptiveOverlayOpen.value || globalFeedbackTarget.value !== null);
+const browserOccluded = computed(() =>
+  isBrowserHostOccluded({
+    initialized: initialized.value,
+    interruptiveOverlayOpen: interruptiveOverlayOpen.value,
+    globalFeedbackOpen: globalFeedbackTarget.value !== null,
+    inAppMenuOpen: inAppMenuOpen.value,
+  }),
+);
 
 
 async function confirmLogout(): Promise<void> {
