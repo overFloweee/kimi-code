@@ -1,11 +1,11 @@
-### Visual parity
+### 视觉一致性对齐
 
-**You own pixel-exact equivalence. The baseline is the spec. You do not touch it.** Equivalence is verified by image diff, not by eye.
+**你对逐像素完全一致负责。基线截图就是唯一规范，严禁触碰修改。** 一致性必须靠图像 diff 校验，绝不能只凭肉眼判断。
 
-1. Establish the baseline first, before any migration: a visual regression harness that screenshots the current component across its states, plus the target when matching two implementations. No baseline, no parity claim. A blocking prerequisite, not a follow-up.
-2. Anti-shortcut clauses, stated and held: no harness modifications, no baseline tampering, no component restructuring to make a diff pass. If the baseline looks wrong, stop and ask, don't edit it.
-3. Migrate one component at a time. Parallelize across worktrees, one owner per component (the **separate-before-serializing-shared-state** principle skill). Shared primitives migrate first as a blocking phase.
-4. Verify each component against its baseline via image diff on the matching surface via the control skill. A nonzero diff is a fail. Investigate the pixel delta. `/loop` per component until the diff is zero.
-5. Run **Opening a PR** per component or per safe batch.
+1. 动手迁移之前，先建立视觉基线。搭建一套视觉回归测试脚本，对当前组件的各个状态逐一截图（比对两套实现时同时采集目标端截图）。没有基线就无从宣称视觉一致。这是阻塞性的前置条件，绝不能留到事后补做。
+2. 明确并严守反走捷径条款，即严禁修改测试脚本、严禁篡改基线截图、严禁为了凑过图像 diff 而擅自改动组件结构。如果基线本身看起来有误，停下来向用户确认，不要自己动手改基线。
+3. 每次只迁移一个组件。跨多个 worktree 并行推进时，每个组件只由一个执行体独立负责，遵循**先隔离共享状态，再考虑串行化**（`principle-separate-before-serializing-shared-state`）原则技能。公共基础组件必须作为阻塞性的第一阶段率先完成迁移。
+4. 使用控制技能在对应交互界面上，将每个组件与其基线做图像 diff 校验。只要差异不为零就算失败，必须查清像素级偏差，并按组件运行 `/loop` 循环修正，直至图像 diff 完全归零。
+5. 按单个组件或稳妥的组件批次执行**发起 PR**（`opening-a-pr`）执行手册。
 
-**Reply:** components migrated, the diff result for each, the baseline harness location, what's left.
+**回复内容：** 已完成迁移的组件、每个组件的图像 diff 结果、基线测试脚本所在路径以及剩余待迁移项。

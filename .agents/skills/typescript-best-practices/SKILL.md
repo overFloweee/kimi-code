@@ -1,31 +1,31 @@
 ---
 name: typescript-best-practices
-description: TypeScript best practices. Use when reading or editing any .ts or .tsx file.
+description: TypeScript 最佳实践。在读取或编辑任何 .ts 或 .tsx 文件时使用。
 paths: ["**/*.ts", "**/*.tsx"]
 disable-model-invocation: true
 ---
 
-# TypeScript best practices
+# TypeScript 最佳实践
 
-Apply the **type-system-discipline** principle skill first.
+优先应用 **type-system-discipline** 原则技能。
 
-| Rule | Summary |
-|------|---------|
-| Discriminated unions | Model variants with a `kind` literal discriminant so impossible states can't be represented. No optional-field bags. |
-| Branded types | Brand primitives with `& { readonly __brand: "X" }` so they can't be mixed up. Validate once at the boundary. A brand comes from a verifying type guard (`input is AgentId`), never from `as`. |
-| Constructive modeling | Build the shape so the illegal value can't be constructed. `[T, ...T[]]` for non-empty, `[T, T][]` for even length, `start` plus `duration` for a range. Not a runtime guard, not a wish for refinement types. |
-| Simplest total type | Keep `T[]` while every operation on it stays total. Strengthen to `NonEmpty<T>` only where the loose type forces `!`, a cast, or a "should never happen" throw. |
-| `unknown` over `any` | External data is `unknown`. |
-| Schemas before guards | Before hand-writing a property-by-property type guard, use the repository's runtime schema library and infer the type from the schema, such as `z.infer`. |
-| No `as` casts | Every `as` is a runtime crash waiting. Cast only after validation. |
-| Narrowing hierarchy | Discriminant switch > `in` operator > `typeof`/`instanceof` > user-defined type guard > `as`. |
-| Type guards | Must verify the claim. A lying guard is worse than `as` because the bug hides behind a name that says it's safe. Name them `isX` or `hasX`. |
-| Exhaustiveness | Inline `const _exhaustive: never = x;` in default arms so the compiler errors when a new variant is added. |
-| `satisfies` over `as` | Validates the value without widening literal types. |
-| Boundary validation | Parse where data crosses in, into a named domain type. `Record<string, unknown>` (however spelled) stops at that parse. Trust types inside. See the **boundary-discipline** principle skill. |
-| Schema-derived types | Reach for `Pick`/`Omit`/`Parameters`/`ReturnType`/`Awaited`/`typeof` before declaring a new interface. |
-| Object args | Pass objects, not positional, so argument order is self-documenting. Skip on hot paths (per-frame render, tokenizers, parsers). |
-| Real tests | Don't mock what you can run. Prefer the framework's real test primitives with leak/disposable checks, and verify UI in a running build. Mock only what you can't run locally. |
-| Structured telemetry | Prefer structured logger diagnostics with enough context to debug from an id. No `console.log` in shipped code. |
+| 规则 | 要点 |
+|------|------|
+| 可辨识联合类型 | 用 `kind` 字面量判别字段建模各分支，让非法状态无法通过类型表达；禁用堆满可选字段的大杂烩对象。 |
+| 标签化基础类型 | 用 `& { readonly __brand: "X" }` 为基础类型打上区分标签以防混用。在系统边界校验一次；标签类型必须由真实校验的类型守卫（`input is AgentId`）产出，严禁用 `as` 强转伪造。 |
+| 构造式建模 | 把数据结构设计成拼不出非法值的形态，例如用 `[T, ...T[]]` 表示非空数组、用 `[T, T][]` 表示偶数长度、用 `start` 加 `duration` 表示区间，而不是靠运行时防御检查或奢望精化类型。 |
+| 最简全函数类型 | 只要所有操作在任意输入下都有合法结果，就保持普通 `T[]`；只有当宽泛类型迫使调用处使用 `!`、类型强转或抛出“绝不可能发生”的异常时，才收紧为 `NonEmpty<T>`。 |
+| 用 `unknown` 替代 `any` | 外部数据一律标为 `unknown`。 |
+| 优先用 Schema 而非手写守卫 | 在手写逐字段检查的类型守卫前，优先使用仓库现有的运行时 Schema 库，并从 Schema 直接推导类型（如 `z.infer`）。 |
+| 禁止 `as` 强转 | 每一处 `as` 都是潜伏的运行时崩溃隐患，只允许在完成真实校验后做类型转换。 |
+| 类型收窄优先级 | 判别字段 `switch` > `in` 运算符 > `typeof`/`instanceof` > 自定义类型守卫 > `as`。 |
+| 类型守卫必须名副其实 | 守卫内部必须真正完成校验；名不副实的假守卫比 `as` 更危险，因为缺陷藏在了看似安全的函数名后面。统一命名为 `isX` 或 `hasX`。 |
+| 穷尽性检查 | 在 `default` 分支内联 `const _exhaustive: never = x;`，确保新增联合分支时编译器立刻报错。 |
+| 用 `satisfies` 替代 `as` | 既能校验值符合目标类型，又不会把字面量类型宽化。 |
+| 边界校验 | 在外部数据跨入系统的边界处解析为具名领域类型，让 `Record<string, unknown>` 这类宽泛结构止步于解析边界，系统内部直接信任类型。详见 **boundary-discipline** 原则技能。 |
+| 从已有类型派生 | 声明新 `interface` 前，优先使用 `Pick`/`Omit`/`Parameters`/`ReturnType`/`Awaited`/`typeof` 从现有类型派生。 |
+| 对象参数 | 传对象参数而非按位置传参，让参数含义自明；在高频热点路径（逐帧渲染、分词器、解析器）上跳过此规则。 |
+| 真实运行测试 | 能直接跑真实代码就不要 mock。优先使用框架自带的真实测试原语并开启泄漏与资源释放检查，在真实运行的构建产物中验证界面，只对本地无法运行的依赖做 mock。 |
+| 结构化遥测日志 | 优先使用带充足上下文的结构化日志以便仅凭 ID 排查问题，交付代码中严禁遗留 `console.log`。 |
 
-Examples: `references/patterns.md`.
+代码示例见 `references/patterns.md`。

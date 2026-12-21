@@ -1,16 +1,16 @@
 ---
 name: sharpen
-description: "Make a task deeper, not bigger, then rewrite the prompt. Use for /sharpen."
+description: "把任务往深处做，而不是把范围做大，并据此重写提示词。适用于 /sharpen。"
 disable-model-invocation: true
 ---
 
-I want a deeper version of this task, not a bigger one. Before rewriting it, do four things:
+我需要把这个任务往深处做，而不是把范围铺大。在重写提示词之前，先完成以下四件事：
 
-1. Say what a top professional in this field would do here that I'm not asking for.
-2. Name the rawest material they would start from instead of what has already been digested for me.
-3. Name the specific methods and tools they would use.
-4. Say what, other than you or me, would show the result is right.
+1. 指出该领域的顶尖专家面对这个问题时，会做哪些我目前还没要求到的事。
+2. 指出他们会直接从哪些最原始的一手材料入手，而不是依赖别人已经整理加工好的二手材料。
+3. 点明他们会采用的具体方法与工具。
+4. 说明除了你我的主观判断之外，靠什么客观依据能证明最终结果是正确的。
 
-Then rewrite my prompt to ask for exactly that.
+随后重写我的提示词，明确要求代理按上述标准执行。
 
-Have the rewritten prompt ask the agent to prototype any choice an experiment can settle and recommend an option based on what it observed. Leave product or preference choices that no experiment can settle for me to make.
+在重写后的提示词中，要求代理凡是遇到能靠实验定夺的技术选择，都先动手做原型实测，再根据观测到的结果给出推荐方案；只有那些无法靠实验定夺的产品取舍或主观偏好，才留给我来拍板。

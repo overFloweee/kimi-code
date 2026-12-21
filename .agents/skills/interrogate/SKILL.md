@@ -1,31 +1,31 @@
 ---
 name: interrogate
-description: "Use for \"interrogate\", \"adversarial review\", \"multi-model review\", \"challenge this\", \"stress test this code\", \"find blind spots\", or \"tear this apart\". Adversaries try to break a change or design, and only findings proven by a run survive."
+description: "用于“interrogate”、“对抗性审查”、“多模型交叉挑刺”、“挑战这套方案”、“对代码做压力测试”或“找盲点”。派发多个挑刺子代理尝试攻破代码改动或设计方案，只保留经实际运行证实的问题。"
 disable-model-invocation: true
 ---
 
-# Interrogate
+# 对抗性审查
 
-Adversaries try to break a change or a design. A finding survives only when a run proves it. Report the findings. Do not apply fixes.
+派发多个挑刺子代理尝试攻破某项代码改动或设计方案。任何问题都必须经过实际运行证实才予以保留。只汇报发现的问题，不要动手修改代码。
 
-## Frame
+## 界定范围
 
-The scope is what the user names. Otherwise it is the branch diff from its merge base with the base branch, through the working tree. State the intent with the **in-your-own-words** skill, from the user's message, the commits, and the PR description. Ask the user when the intent is unclear.
+审查范围以用户指定的目标为准；若未指定，则取当前分支从与基准分支的合并基点到当前工作区的全部 `diff`。结合用户消息、提交记录与 PR 描述，调用 **in-your-own-words** 技能复述本次改动的意图。意图不明确时先向用户确认。
 
-## Fan out
+## 并行派发
 
-Run Phase A steps 3 and 4 and Phase B of the **arena** skill, with four changes. Read the `interrogate reviewers` line in place of `arena runners`. Copy the scope's uncommitted changes into each worktree. Spawn each adversary as `generalPurpose`. In place of the arena task and rationale, give each adversary the scope, the intent, and this brief:
+复用 **arena** 技能的阶段 A 步骤 3、步骤 4 以及阶段 B，但做四点调整。第一，读取 `interrogate reviewers` 配置行替代 `arena runners`。第二，将审查范围内尚未提交的本地改动同步复制到每个独立的 `worktree` 中。第三，每个挑刺子代理均以 `generalPurpose` 类型启动。第四，不传 **arena** 的常规任务与设计说明要求，改为向每个挑刺子代理传入审查范围、改动意图以及以下任务简报：
 
-> Break this change. Prove each finding with a run against the real code, such as a failing test, a repro script, or command output that shows the wrong behavior. For a design or plan, run a prototype or probe the current tree. Keep repros in your own worktree. Report each finding with a title, the exact command, the output it printed, and the output the intent requires. Leave out anything you did not run. That covers style, naming, structure, and risks that need a future change to matter. No findings is a valid result.
+> 设法攻破这项改动。发现的每一个问题都必须针对真实代码实际运行加以证实，例如失败的测试用例、复现脚本，或能展示错误行为的命令输出。如果审查对象是设计方案或计划，编写原型代码或直接探测当前代码树来验证。复现文件一律留在你自己的 `worktree` 内。汇报每个问题时，列出标题、完整执行命令、实际打印的输出，以及按改动意图本应产生的输出。凡是你没有亲自运行验证过的猜测一律不报，包括代码风格、命名、结构调整建议，以及只有未来继续改动才会触发的潜在风险。没有发现问题是完全合法的结果。
 
-## Verify
+## 实测核验
 
-Verify each finding per arena Phase F by rerunning its command. Keep a finding when the output shows the failure and the failure breaks the intent. Drop the rest. Merge findings that share a root cause.
+参照 **arena** 技能的阶段 F，重新运行每个问题附带的复现命令进行核验。只有当命令输出确实复现了故障、且该故障违背了改动意图时，才保留该问题；其余一律剔除。拥有同一根因的问题合并为一条。
 
-Skip arena Phases C, D, and E. Adversaries find different failures, so the verdict keeps every verified finding, not one adversary's list.
+跳过 **arena** 的阶段 C、阶段 D 和阶段 E。不同挑刺子代理会抓出不同侧面的漏洞，因此最终结论要汇总所有经核验属实的问题，而不是只采纳某一个子代理的清单。
 
-## Output
+## 输出格式
 
-- **Intent**: the restatement.
-- **Findings**: for each verified finding, the command, its output, how it breaks the intent, and the adversaries that found it. Say "no verified findings" when none survive.
-- **Dropped**: for each adversary, the count of dropped findings and why.
+- **意图**：复述的改动意图。
+- **核实的问题**：针对每条经实测核实的问题，列出执行命令、命令输出、如何违背改动意图，以及发现该问题的挑刺子代理。若没有任何问题通过核验，直接写“未发现经实测证实的问题”。
+- **剔除项**：按每个挑刺子代理统计剔除的问题数量及剔除原因。

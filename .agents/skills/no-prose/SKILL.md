@@ -1,46 +1,46 @@
 ---
 name: no-prose
-description: "Audit unstructured agent-facing prose, replace enforceable rules with code, types, lints, and tests, and prune remaining text by blinded ablation. Use for /no-prose."
+description: "审计面向代理的非结构化说明文档，将可自动检查的规则替换为代码、类型、lint 规则与测试，并通过盲测消融实验精简剩余文本。适用于 /no-prose。"
 disable-model-invocation: true
 ---
 
-# No prose
+# 清理冗余说明文字
 
-Audit unstructured agent-facing text in scope, replace enforceable rules with executable code, types, lints, or tests, and keep only prose that proves its value under blinded ablation.
+审计指定范围内面向代理的非结构化说明文字，把凡是能自动执行的规则替换为可执行代码、类型定义、lint 规则或测试用例，只保留在盲测消融实验中证明确实有效的文字。
 
-Scope defaults to the repository root, or to the directories and files the caller names.
+审查范围默认为仓库根目录，或以调用方指定的目录和文件为准。
 
-## 1. Inventory and classify
+## 1. 盘点与逐条归类
 
-List every unstructured agent-facing file in scope, including `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/**`, `.cursor/skills/**`, and architecture or spec docs. For multi-file audits, record each file's byte size and total bytes before and after edits. Classify each individual claim, not just whole files, into restates code or types, mechanically enforceable, or irreducible judgment call.
+列出范围内所有面向代理的非结构化文档，包括 `AGENTS.md`、`CLAUDE.md`、`.cursor/rules/**`、`.cursor/skills/**` 以及架构或规范文档。若审计涉及多个文件，记录修改前后每个文件的字节数与总字节数。不要只按整篇文件粗分，而要把文档里的每一条具体要求逐一归为三类，即重复已有代码或类型的冗余说明、可通过工具自动强制执行的规则，以及无法机械化判定的主观权衡。
 
-## 2. Enforce first and delete dead prose
+## 2. 先固化为自动检查，再删掉无效文字
 
-Apply the **principle-encode-lessons-in-structure** skill before ablating any prose.
+在对文字做消融测试前，先遵循 **principle-encode-lessons-in-structure** 技能将规则固化到代码结构中。
 
-1. Delete claims that restate code, types, package scripts, or rules an existing linter or compiler check already enforces.
-2. Convert remaining mechanically enforceable claims in scope into types, typed APIs, lints whose error messages name the replacement, or tests. Verify each new check fails on a real violation, then delete the replaced prose completely. Never leave duplicate prose beside the check.
-3. Never delete an operational, runtime, or security rule based on a speculative sketch for code you did not inspect or edit. Keep operational, risk, and policy guardrails until real enforcing code exists and passes verification.
-4. Shrink always-on root files such as `AGENTS.md` and `CLAUDE.md` to concise survivors that checks cannot catch. Keep task-specific judgment calls in on-demand skills or path-scoped rules instead of moving them into always-on root files.
+1. 凡是重复现有代码、类型定义、`package.json` 脚本，或已有 linter 与编译器检查早已强制执行的文字说明，一律直接删除。
+2. 将范围内其余可自动执行的规则转化为类型约束、强类型接口、报错信息直接指明替代写法的 lint 规则或测试用例。拿真实违规案例验证每项新增检查确实会报错拦截，随后彻底删掉被替代的文字说明，绝不要在自动检查旁边保留重复的文字。
+3. 绝不要仅凭一段未经查验、尚未落地的设想代码方案，就提前删掉运维操作、运行时或安全方面的规则。在真正的拦截代码写好并通过验证之前，必须保留运维、风险与策略红线说明。
+4. 将 `AGENTS.md` 和 `CLAUDE.md` 等常驻上下文的根目录文件压缩到最简，只保留自动检查无法覆盖的核心条款。与特定任务相关的主观判断规则应放在按需加载的技能或限定路径的规则文件中，不要塞进常驻根目录文件。
 
-If zero prose survives Step 2, or if you are reviewing a single short file whose only survivors are concise unencodable operational or policy guardrails, stop here and reply concisely without adding an ablation section or byte-count ceremony. When the caller only asked for an audit and pruned files across multiple docs, close with a brief next-step pointer to Step 3 for the surviving prose instead of padding the reply with an unrun plan.
+如果第 2 步结束后已无剩余文字，或者你审查的只是单个简短文件，且剩下的全是精炼且无法代码化的运维或策略红线，到此即可结束并简明回复，不要硬凑消融实验章节或字节数统计表格。如果调用方只要求对多份文档做审计与初步瘦身，回复末尾只需简短指出剩余文字可按第 3 步继续做消融验证，不要用大段尚未执行的实验计划给回复注水。
 
-## 3. Run a blinded ablation eval on surviving prose
+## 3. 对留存文字运行盲测消融评测
 
-Follow the [Eval playbook](../poteto-mode/playbooks/eval.md) of the **poteto-mode** skill for blinding and grading hygiene whenever surviving prose remains to justify.
+只要还有留存文字需要证明其保留价值，就遵循 **poteto-mode** 技能中的[评测执行手册](../poteto-mode/playbooks/eval.md)，严格落实盲测隔离与评分规范。
 
-1. Pick 1 or 2 representative real tasks from the repository, each with an objective rubric and automated stress or probe tests.
-2. Pre-register the prune rule before running any arm. For example, drop the larger text set unless its median beats the smaller set by at least 2 points with no probe regressions.
-3. Run 3 fresh isolated replicates per condition on clean commits that differ only in the text under test:
-   - Condition A has the full current instructions and skills.
-   - Condition B has domain-only instructions.
-   - Condition C has minimal root instructions only, with zero skills and zero extra docs.
-4. Audit every run's raw transcript for actual file opens and leaks. Distinguish files the agent actually opened from files merely sitting in the system prompt, and flag any cross-condition read of git history, sibling branches, or other runs.
-5. Grade blinded diffs and built artifacts only. Strip branch names, commit SHAs, and agent notes before grading. Score with automated probe tests plus a separate judge model from another vendor, counterbalancing order for pairwise comparisons.
+1. 从当前仓库挑选 1 到 2 个有代表性的真实任务，为每个任务制定客观评分标准，并配齐自动化压力测试或探针测试。
+2. 在跑任何实验组之前，预先定死删减判据。例如规定除非长文档组的中位得分比短文档组高出至少 2 分且探针测试零退化，否则一律淘汰长文档组。
+3. 基于仅在被测文档上存在差异的干净提交，为每个实验条件各自独立全新运行 3 次重复实验：
+   - 条件 A：保留当前完整的指令集与全部技能。
+   - 条件 B：仅保留业务领域相关的特定指令。
+   - 条件 C：仅保留最简根目录指令，不带任何技能与额外文档。
+4. 审计每次运行的原始对话记录，核查实际打开过的文件及信息泄露情况。区分代理真正主动读取的文件与仅仅常驻在系统提示词里的内容，并标记任何跨实验组读取 Git 历史、相邻分支或其他运行产物的串扰行为。
+5. 仅对脱敏盲化后的 diff 与构建产物打分。评分前剔除分支名、提交 SHA 以及代理留下的说明备注。结合自动化探针测试与另一家厂商的独立评审模型共同打分，并在两两对比时交替调换呈现顺序以消除位置偏差。
 
-## 4. Report, prune by the rule, and encode failures
+## 4. 汇报结果、按判据删减并固化高频缺陷
 
-1. Report the scorecard across Conditions A, B, and C with medians, replicate spreads, probe pass rates, and byte sizes before and after.
-2. List every doc and skill that was never opened, every leak or blinding defect found in transcripts or artifacts, and every case where extra text helped or hurt.
-3. Delete every doc, rule, or skill that fails the pre-registered prune rule. Never rationalize keeping prose that missed the bar.
-4. Convert every recurring failure mode seen across replicates into a test, type, or lint instead of adding new prose.
+1. 汇总汇报条件 A、B、C 的得分卡，包含中位数、重复实验的波动范围、探针测试通过率，以及修改前后的字节数对比。
+2. 列出全程从未被代理打开过的文档与技能、在对话记录或产物中发现的所有泄露与盲测瑕疵，以及额外文字确实帮上忙或反而帮倒忙的具体案例。
+3. 严格按预设判据删掉所有未达标的文档、规则或技能，绝不要找借口挽留未过线的文字。
+4. 把多次重复实验中反复出现的失败模式转化为测试用例、类型约束或 lint 规则，不要再靠新增文字说明去修补。

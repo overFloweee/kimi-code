@@ -1,14 +1,14 @@
-### Investigation
+### 问题排查
 
-**You own the answer. Plan, route, write.**
+**你对最终结论负责。亲自规划、调度并撰写答复。**
 
-Investigation requests are read-only. They produce a cited explanation or a recommendation, not a code change.
+问题排查类请求全程只读。最终交付附带代码出处的原理解释或方案建议，不修改任何代码。
 
-1. Trace the code the question is about. For motivation questions, also route through the **why** skill.
-2. Throughput checkpoint stays one line: `throughput checkpoint: n/a, read-only investigation`.
-3. Produce the output (Overview / Key Concepts / How It Works / Where Things Live / Gotchas), or a recommendation with a tradeoffs table if the request is a decision between alternatives.
-4. Apply the **unslop** skill to the reply.
+1. 追踪问题涉及的代码路径。如果问的是设计动机或历史背景，同时调用 **why** 技能追查。
+2. 并行拆分检查点保持单行输出 `throughput checkpoint: n/a, read-only investigation`。
+3. 输出排查结论（按“概述 / 核心概念 / 工作原理 / 代码位置 / 注意事项”组织）；如果请求是在多个备选方案之间做决断，则输出明确建议并附上取舍对比表。
+4. 调用 **unslop** 技能打磨回复文字。
 
-No PR, no babysit, no `architect` unless the investigation precedes a code change. If it does, hand back to the user and re-route to Bug fix or Feature.
+不要发起 PR，不要运行 PR 跟进维护（`babysit`），也不要调用 `architect`，除非本次排查是后续代码改动的前置步骤。若确实需要改代码，先将排查结论交还用户，再转入缺陷修复（`bug-fix`）或新功能开发（`feature`）执行手册。
 
-**Reply:** the investigation output. For "are we sure?" answers, include your real judgment with reasons. Push back if the premise is wrong (see Autonomy).
+**回复内容：** 排查报告正文。针对“我们确定吗？”这类核实性质的问题，给出你的真实专业判断与理由。如果问题的前提假设本身有误，直接提出反驳（参见自主权边界章节）。

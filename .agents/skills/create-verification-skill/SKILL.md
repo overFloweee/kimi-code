@@ -1,44 +1,44 @@
 ---
 name: create-verification-skill
-description: "Generate a project-local verification skill that drives your app the way a user does — any language, framework, or platform. Use for /create-verification-skill, \"make a control skill for this repo\", or when a project has no scripted way to prove UI/CLI/service behavior."
+description: "生成贴合当前项目的本地验证技能，按真实用户操作方式驱动应用并验证行为，不限语言、框架或平台。适用于调用 /create-verification-skill、“为这个仓库建一个控制技能”，或项目缺少脚本化手段来验证 UI、CLI 或服务行为的场景。"
 disable-model-invocation: true
 ---
 
-# Create a verification skill
+# 创建验证技能
 
-Every serious project needs a scripted way to drive the real app and prove behavior: launch it, exercise a feature the way a user would, and capture evidence. This skill generates that as a project-local skill (`.cursor/skills/verify-<app>/`) tailored to the repo. You write the generator's output for the next agent, not for a human: it will be read cold, mid-task, by an agent that has never seen the app.
+任何严谨的工程项目都需要一套脚本化手段来驱动真实应用并验证其行为，即启动应用、像真实用户一样操作功能并留存证据。本技能会针对当前仓库生成一份项目本地验证技能（`.cursor/skills/verify-<app>/`）。生成的内容是写给后续代理看的，不是写给人看的。后续代理此前从未接触过这个应用，会在执行任务中途直接打开阅读。
 
-## 1. Interview the repo, not the user
+## 1. 向代码库找答案，不要追问用户
 
-Answer these from the codebase and only ask the user what you cannot observe:
+直接从代码库中查清以下问题，只向用户询问无法从代码中观察到的信息：
 
-- **Surface:** what does a user actually touch? A web UI, a CLI/TUI, a desktop app, an API, a mobile app, a library? A repo can have several; pick the primary one and note the rest.
-- **Run:** how does the app start locally? Prefer the repo's own documented dev command (package scripts, Makefile, README quickstart). Note ports, env vars, seed data, auth.
-- **Drive:** how can an agent interact with it programmatically? Existing harnesses first — Playwright/Cypress specs, expect scripts, PTY helpers, curl-able endpoints, a debug port. Only then pick a generic recipe: browser/CDP for web and Electron, a tmux/PTY harness for CLI/TUI, plain HTTP for services.
-- **Observe:** what evidence can be captured? Screenshots, terminal transcripts, response bodies, logs, exit codes, DB state.
-- **Isolate:** can two instances run side by side (ports, data dirs, profiles)? If not, say so in the generated skill: refusing to double-drive a shared instance beats corrupting the user's session.
+- **交互界面：** 用户实际接触的是什么？是 Web 界面、CLI/TUI、桌面应用、API、移动应用还是代码库？一个仓库可能包含多种交互界面，选出最主要的一种，并记录其余界面。
+- **本地运行：** 应用如何在本地启动？优先采用仓库自身文档记载的开发启动命令（如包管理脚本、`Makefile`、`README` 快速上手说明）。记录端口、环境变量、种子数据和认证方式。
+- **程序化驱动：** 代理如何通过程序与它交互？优先复用现成的测试脚本，例如 Playwright 或 Cypress 用例、`expect` 脚本、PTY 辅助工具、可直接 `curl` 调用的接口或调试端口。仓库没有现成方案时再选用通用做法，例如 Web 与 Electron 用浏览器或 CDP，CLI/TUI 用 `tmux` 或 PTY 测试脚本，后端服务直接发 HTTP 请求。
+- **状态观测：** 可以采集哪些验证证据？例如截图、终端输出记录、响应体、日志、退出码、数据库状态。
+- **实例隔离：** 能否同时并行运行两个实例（通过隔离端口、数据目录或配置文件）？如果不能，必须在生成的技能中明确写清。拒绝并发操作同一个共享实例，远好过破坏用户正在使用的会话。
 
-If the checkout doesn't build or start as-is, fix that first (or report it precisely) before generating; a skill written against a broken base teaches wrong steps. When an irrelevant missing asset blocks startup (a static dir the API never serves, a sample config), the generated skill may create it, clearly marked as verification scaffolding, and remove it in cleanup.
+如果当前检出的代码原样无法构建或启动，生成技能前必须先修好（或准确报告故障原因），基于无法运行的环境编写的技能只会留下错误步骤。如果阻塞启动的只是无关紧要的缺失资源（例如 API 根本不会对外提供的静态目录，或示例配置文件），生成的技能可以在启动时创建该资源，明确标记为验证用临时文件，并在清理阶段将其删除。
 
-## 2. Generate the skill
+## 2. 生成验证技能
 
-Write `.cursor/skills/verify-<app>/SKILL.md` with YAML frontmatter (`name: verify-<app>` and a `description` that names the app, the surface, and when to reach for it — without frontmatter the skill never registers) and these sections, each grounded in what the interview actually found (no placeholders left):
+编写 `.cursor/skills/verify-<app>/SKILL.md`。文件开头必须带有 YAML frontmatter，包含 `name: verify-<app>` 以及写明应用名称、交互界面和适用时机的 `description`（缺少 frontmatter 会导致技能无法注册）。正文包含以下章节，所有内容必须基于代码库排查出的真实情况填写，不得遗留任何占位符：
 
-- **Launch:** the exact command that starts the app for verification, and how to tell it's ready (a log line, a prompt). Launch must reach a usable state from an empty data dir, including any migrations and seed data. Ready means usable, not just that a process answers. A database health check can pass while its init scripts are still running. Include teardown. For a short-lived CLI or TUI there is no server to keep alive: launch means build the binary (or install deps) once, then start each drive in its own isolated PTY or tmux session.
-- **Doctor:** one read-only check that answers "is this instance worth driving?" — process up, right version/build, port owned by us, auth valid. An agent runs this first whenever anything looks off.
-- **Drive:** the harness recipe with real selectors/commands from this repo, not examples. Prefer stable handles (ARIA labels, data attributes, prompt strings, route paths) over coordinates and tab order.
-- **Evidence:** what to capture for a proof and where it goes. State the proof standards: exercise the real user path, not internal setters or test-only endpoints; capture the action and the resulting state, not just the final screen; verify side effects (files written, rows inserted, messages sent) alongside what's visible; mocks only where a production boundary already isolates the external system. When the safe path is a dry-run or test mode, verify what it actually skips by observing (files, network, git refs) rather than trusting its name: some dry-runs still touch the network or open a browser.
-- **Cleanup:** how to tear down instances the run created. Never kill by process name; kill what you started. Cleanup removes instances and scratch state, never the evidence: proof artifacts survive the teardown, in a location the skill names.
-- **Helpers:** any script the skill ships is executable and its invocation is shown in the skill body. A helper the reader has to reverse-engineer is not a helper.
+- **启动：** 启动应用进行验证的精确命令，以及判断应用已就绪的依据（例如特定日志行或终端提示符）。启动流程必须能从空数据目录直接到达可用状态，包含所有数据库迁移和种子数据初始化。“就绪”意味着功能真正可用，而不只是进程有响应，因为数据库健康检查通过时其初始化脚本可能仍在执行。同时写明关闭停止步骤。对于执行完即退出的短生命周期 CLI 或 TUI，没有需要保持常驻的服务进程，此时“启动”是指先完成一次二进制构建（或安装依赖），随后每次驱动都在各自独立的 PTY 或 `tmux` 会话中运行。
+- **健康检查：** 一项只读检查，用来回答“当前实例是否适合继续驱动”，包括核对进程存活、版本或构建号正确、端口确属本次启动的进程所有、认证有效。一旦发现任何异常迹象，代理都应第一时间先跑这项检查。
+- **驱动方式：** 使用本仓库真实选择器或真实命令编写的测试脚本操作指南，不要写虚构示例。优先选用稳定的定位标识（如 ARIA 标签、`data-*` 属性、提示符字符串、路由路径），避免依赖屏幕坐标和 Tab 焦点顺序。
+- **验证证据：** 需要采集哪些证明材料以及存放路径。明确规定验证标准。验证必须走真实用户操作路径，不得调用内部状态设置函数或仅供测试的专用接口；必须同时记录操作过程与结果状态，不能只截最后一张画面；除界面可见变化外，还要一并核实副作用（写入的文件、插入的数据库记录、发出的消息）；只有在生产环境边界本身已隔离外部系统时才允许使用 Mock。如果安全执行路径依赖 `dry-run` 模式或测试模式，必须通过实际观测（文件变动、网络请求、Git 引用）核实它到底跳过了哪些操作，不能只看参数名字就轻信，因为有些 `dry-run` 照样会发起网络请求或弹出浏览器。
+- **环境清理：** 如何销毁本次运行所创建的实例。严禁按进程名粗暴杀进程，只终止你自己启动的进程。清理步骤只移除运行实例和临时状态，绝不能删除验证证据，所有证明产物在清理结束后都必须完好保留在技能指定的路径中。
+- **辅助脚本：** 技能附带的任何脚本都必须设为可执行，并在技能正文中写明调用方式。需要读者反推用法的脚本算不上辅助脚本。
 
-## 3. Seed the feature map
+## 3. 初始化功能地图
 
-Create `.cursor/skills/verify-<app>/features/README.md` plus one file per user-facing feature you can identify (aim for the top 3-5 to start, from routes, commands, menus, or docs). Follow the shape in [`references/feature-map-example/`](references/feature-map-example/), with a README index and one file per feature. Each file answers, from the user's point of view: what the feature is, how to reach it, how to drive it with the harness, and what observable end state proves it works. The four H2s are `Sub-features`, `How to get to it (user POV)`, `Driving it with <harness>`, and `Gotchas`. If the seed data lacks a precondition that a journey needs, the journey reports a failure and the reason goes in that feature's `Gotchas`. Never weaken the journey to make it pass. The map is the repo's maintained verification source; a proof that drives one convenient entry point is incomplete when the map lists others.
+创建 `.cursor/skills/verify-<app>/features/README.md`，并为识别出的每个面向用户的功能各建一个独立文件（初期可从路由、命令、菜单或文档中挑选最核心的 3 到 5 个功能起步）。目录结构参照 [`references/feature-map-example/`](references/feature-map-example/)，包含一份 `README` 索引以及每个功能对应的独立文件。每个文件都要站在用户视角讲清楚该功能是什么、如何进入、如何用测试脚本驱动，以及观察到什么最终状态才算证明功能正常。四个二级标题依次为 `子功能`、`用户进入路径`、`使用 <测试脚本> 驱动` 和 `注意事项`。如果种子数据缺少某条操作路径所需的前置条件，该路径应如实报告失败，并将原因记入该功能的 `注意事项`。绝不要为了凑出通过结果而降低操作路径的验证标准。功能地图是仓库持续维护的验证依据，只要地图中列出了多个入口，仅挑一个顺手的入口跑通就算不上完整验证。
 
-## 4. Prove the generated skill before handing it over
+## 4. 交付前亲自跑通生成的技能
 
-Run its own instructions end to end once: launch, doctor, drive ONE mapped feature (one is enough; the map exists so later runs can cover the rest), capture evidence, clean up. After cleanup, confirm the evidence still exists at the named location — a cleanup that eats the proof fails this step. Fix what fails, and run the generated cleanup after every failed iteration too, so broken attempts don't strand processes and ports. A generated skill that was never executed is a draft, not a deliverable. If you proved it in a stand-in for the real target (a container in place of a fresh VM, a local stack in place of a remote one), list every setup step the stand-in did that the target will not. Those steps stay unverified until a run on the real target covers them.
+严格按照生成技能自身的说明从头到尾执行一遍，依次完成启动、健康检查、驱动功能地图中的一个功能（跑通一个即可，建立功能地图本就是供后续运行覆盖其余功能）、采集证据和环境清理。清理完毕后，确认验证证据依然保存在指定位置；如果清理脚本连证据也一并删掉了，本步骤即告失败。遇到失败之处及时修复，且每次失败尝试后也要执行生成的清理步骤，防止残留孤儿进程或占用端口。从未实际执行过的生成技能只是草稿，不能算作交付物。如果你是用替代环境模拟真实目标环境完成验证的（例如用容器代替全新虚拟机，或用本地服务栈代替远程环境），必须列出替代环境预先完成、而真实目标环境不会自动执行的所有配置步骤。在真实目标环境实际跑通之前，这些步骤均视为未验证。
 
-## 5. Offer the maintenance loop
+## 5. 提示后续维护方式
 
-Point the user at `/maintain-verification-skill` for keeping the map honest as the app changes. Suggest a cadence only if they ask.
+告知用户后续可使用 `/maintain-verification-skill`，在应用发生改动时确保验证技能与实际代码一致。仅在用户主动询问时再建议执行频率。

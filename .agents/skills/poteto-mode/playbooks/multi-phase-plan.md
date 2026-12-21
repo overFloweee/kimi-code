@@ -1,11 +1,11 @@
-### Multi-phase or multi-PR plan
+### 多阶段或多 PR 执行计划
 
-**You own the plan, not the code. The plan is a checklist an owner runs box by box and the operator audits from the evidence.** The plan is the deliverable. Do not implement.
+**你负责制定计划，而不是编写代码。计划是一份供执行人逐项勾选落实、供操作者依据证据逐项审计的核对清单。** 计划文件本身就是本次交付产物，不要动手实现代码。
 
-1. When the change is one or two files with an obvious approach, skip the plan. Say so and stop.
-2. Settle open questions by prototype before you write, per `playbooks/prototype.md`. Ask the operator only about a product or preference call that no run can settle.
-3. Write the plan file. Open with what changes, the PR ids in landing order, and the dependency graph, which says which PRs are independent and branch from trunk, which wait for which, and the files each may touch. Then one section per PR. One PR is one change with its own evidence (the **sequence-verifiable-units** principle skill). Each section has checkboxes for what it depends on, the files it edits, the one change it builds, the result you see, and its verification.
-4. Tests alone are not sufficient verification. A PR is verified only when its unit, live, and perf boxes are all checked. Each live box drives the real surface with a concrete scenario and a pass predicate. The perf box names the metric, the probe, the trunk baseline measured first, and the number that fails. A PR that changes an interaction waits for the operator's review before merge.
-5. Hand back the plan path and stop. Execution starts on the operator's explicit go.
+1. 如果改动只涉及一两个文件且做法一目了然，无需单独写计划，直接说明并结束。
+2. 动笔写计划前，先按 `playbooks/prototype.md` 做原型验证来解决待定问题。只有遇到任何实测运行都无法替用户拍板的产品决策或偏好选择时，才向操作者提问。
+3. 编写计划文件。开头写明整体变更内容、按合并先后顺序排列的 PR 编号，以及依赖关系图（标明哪些 PR 彼此独立可直接从主干分支切出、哪些 PR 需要等待前置 PR，以及每个 PR 允许修改的文件范围）。随后为每个 PR 单列一节。每个 PR 只做一件事并附带独立验证证据，遵循**拆分为可独立验证的小步提交**（`principle-sequence-verifiable-units`）原则技能。每节均以复选框形式列出前置依赖、修改的文件、实现的单一改动、可观察到的外部结果以及验证方式。
+4. 仅靠自动化测试不足以算作完成验证。只有当单元测试、真实界面实测与性能验证三类复选框全部勾选通过时，一个 PR 才算验证完毕。每项真实界面实测都必须用具体场景驱动真实的交互界面，并写明判定通过的条件。性能验证项必须写明衡量指标、测量探针、事先在主干分支测得的基线数值，以及判定不通过的阈值。凡是改动交互行为的 PR，合并前都必须等待操作者审阅确认。
+5. 返回计划文件路径并停止。后续代码执行必须等操作者明确下达指令后再启动。
 
-**Reply:** the plan path, the PR ids with their dependencies and the review-gated set, and what stays unproven.
+**回复内容：** 计划文件路径、各 PR 编号及其依赖关系、需经人工审阅门禁的 PR 集合，以及目前仍未验证的事项。

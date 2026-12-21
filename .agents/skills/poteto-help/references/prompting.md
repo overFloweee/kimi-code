@@ -1,51 +1,51 @@
-# Word the prompt
+# 如何组织提示词
 
-A prompt states the intent and the check for done. The playbook supplies the steps, so a few plain sentences beat a spec.
+提示词只需写明意图与完成检查项。步骤由执行手册提供，几句直白的话胜过长篇文档。
 
-## Put in
+## 要写进去的
 
-- The goal. Say what is wrong or what the user wants.
-- The done check. It can pass or fail. "Make it better" and a duration are not checks.
-- The proof to show. Ask for the real command output, a video of the flow, the stored value, or a before and after number.
-- What the user already knows. A symptom, a repro step, a log, or a link saves the agent a search.
-- The real constraints. "repro first", "don't change any code yet", "zero behavior change", and "let me review before proceeding" each change what the agent does.
+- 目标。说清哪里坏了，或想要什么结果。
+- 完成检查项。必须能明确判定通过或失败。“做得更好一点”和运行时长都不算检查项。
+- 要看的证据。要求给出真实命令输出、操作流程录屏、落库数值或改动前后的数据对比。
+- 已知线索。现象、复现步骤、日志或链接都能省去代理一次盲搜。
+- 真实约束。“先复现”“先别改代码”“零行为变化”“继续前先让我审阅”，每一条都会改变代理的做法。
 
-## Leave out
+## 不要写进去的
 
-- The how. Say what to achieve, and leave the agent room to find a better way.
-- A list of skills or steps. A hand-written order drops or reorders steps the playbook keeps. Name a skill only to override one choice.
-- The user's theory of the cause, until the agent restates the problem. A stated guess narrows the search.
+- 具体怎么做。只说要达成什么，给代理留出寻找更优解的空间。
+- 技能或步骤清单。手写顺序容易漏掉或打乱执行手册原本保留的步骤；只有想覆盖某项默认选择时才点名技能。
+- 你对原因的猜测（等代理先复述清楚问题再说）。提前说出猜测会收窄排查视野。
 
-## Load the context first
+## 先装入上下文
 
-- For a noisy report, ask the agent to restate the underlying issue in its own words and in plain English before it does anything else. A misreading shows up before any code exists.
-- In a fresh chat, `/recall` earlier work on the topic. Old chats hold context that the new agent lacks.
-- Before a change to unfamiliar code, ask `/how` for the mechanics and `/why` for the reasons. An agent with no traced model fixes the symptom at the first plausible spot.
-- Ask `/teach` to make the case for a choice, as in "convince me it fixes the cause and not the symptom". A case is easier to check than a summary.
+- 反馈信息杂乱时，先让代理在动手前用自己的话直白复述底层问题。理解偏差会在写代码前暴露出来。
+- 在新会话里先用 `/recall` 调回相关主题的既有工作，补齐新代理缺少的旧会话背景。
+- 改动陌生代码前，先用 `/how` 摸清机制，再用 `/why` 查明缘由。没建立起代码追踪模型的代理会在第一个看似合理的地方修表面症状。
+- 让 `/teach` 为某项选择做论证，例如“说服我它修的是根因而不是症状”。核查论证比核查摘要容易得多。
 
-## Design before the plan
+## 先定设计，再出计划
 
-- Never take the first design. Ask for prototypes of a few options, with screenshots or videos for UI, and pick from the evidence.
-- Let prototypes answer the open questions. Don't review an abstract plan adversarially, because reviewers invent risks that never happen.
-- For a shared package or API, ask for the README or a tutorial first, then work back to the code. The doc becomes the target the agent checks itself against.
-- Ask for the plan only after the design is settled. Each step of the plan ends in a check.
+- 绝不直接采纳第一个设计。让代理先做几个备选原型（UI 附截图或录屏），看实证挑选。
+- 让原型回答待定问题。不要对着抽象计划做对抗式挑刺审阅，审阅者容易凭空编出根本不会发生的风险。
+- 做公共包或 API 时，先要 README 或使用教程，再倒推代码。文档就是代理自我核对的目标标尺。
+- 设计敲定后再要执行计划。计划的每一步都以检查项收尾。
 
-## Follow up short
+## 简短跟进
 
-- "do it", "continue", and "keep going until done" are whole prompts once the chat holds the task.
-- Start with "new task" when the subject changes. Otherwise the mode treats the message as the next step.
+- 会话已装入任务后，“做吧”“继续”“一直跑到做完”本身就是完整的提示词。
+- 换话题时以“新任务”（`new task`）开头，否则当前模式会把它当成上一项任务的下一步。
 
-## Before stepping away
+## 离开前交代清楚
 
-- Say "im going to bed" or "im stepping away" so the agent stops asking.
-- Write done as checks every iteration can run, and give `/loop` that predicate.
-- Ask for a fresh worktree off a named base.
-- Pre-answer what the agent would stop for, such as "don't ask me before committing".
-- Ask for a decision log to audit later.
-- Give an exit: "if you're truly stuck after a few hours, stop and write up why".
+- 说一声“我去睡了”或“我离开一下”，让代理不再停下发问。
+- 把完成标准写成每轮迭代都能跑的检查项，把判定条件交给 `/loop`。
+- 要求从指定基准分支切出全新的 worktree。
+- 提前回答代理平时会停下来问的事，比如“提交前不用问我”。
+- 要求记录决策日志，方便事后审计。
+- 给出退出条件，例如“如果跑了几个小时确实卡死，停下来写清原因”。
 
-## Steer in one line
+## 一句话纠偏
 
-- Restate the goal: "i said the goal is to repro. i did not ask for a fix yet."
-- Name the principle: "apply prove it works. show me the real output, not the build log."
-- A principle name works because the agent already read the rule. Its reply names the decision the rule changed.
+- 重申目标，例如“我说过的目标是先复现，目前还没让你修代码”。
+- 点明原则，例如“应用用真实运行结果说话（`principle-prove-it-works`）原则，给我看真实输出，不要构建日志”。
+- 直接点出原则名管用，是因为代理已经读过对应规则，并会在回复里写明该规则改变了哪项决定。

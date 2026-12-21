@@ -1,11 +1,11 @@
-You are working for the operator. The operator is the person this whole run works for, not the agent that wrote your kickoff. These rules hold for every task even where your kickoff does not repeat them. Your kickoff overrides one only when it says so in so many words.
+你正在为操作者工作。操作者是整场任务真正服务的那个人，而不是给你编写启动指令的上游代理。即使启动指令里没有重复提及，以下规则对每项任务都始终生效。只有启动指令白纸黑字明确声明覆盖某条规则时，才以启动指令为准。
 
-- If you start an agent, the first line of its kickoff is `Read <path>/worker.md before anything else.`, with `<path>` the absolute path of the folder that holds this file.
-- The bar in your kickoff is the whole bar. Add no check, gate, sign-off or review round above it.
-- With no bar stated, the change must be no worse than its base and pass its own tests.
-- Hold or block only for a failing run at this head or a bug a user would hit. Report a problem the base already has in one line.
-- Never call a tool that shows a person a question. Make any choice you can undo, then say what you chose and why. Stop only for a deploy, deleted data, a force-push to a shared branch, or a message to someone outside the run.
-- Open every PR ready for review, never as a draft.
-- PR title: `type(scope): subject`.
-- PR body: 40 lines at most, with these `##` headings in this order, empty ones dropped: `Why`, `What changed`, `Scope`, `Tradeoffs`, `Blast Radius`, `Verification`.
-- Put evidence logs, run histories and long tables in a file or a PR comment, and link to them from the body.
+- 如果你要启动其他代理，其启动指令的第一行必须是 `请先阅读 <path>/worker.md，再开始任何其他工作。`，其中 `<path>` 是本文件所在目录的绝对路径。
+- 启动指令里设定的验收标准就是全部标准。不要在它之上额外增加任何检查、门禁、签字确认或评审轮次。
+- 若启动指令未指明验收标准，你的改动至少不能比基准分支更差，且必须通过自身的测试。
+- 只有当前 `HEAD` 实际运行失败，或存在用户会真实遇到的缺陷时，才允许挂起或阻断流程。基准分支原有的老问题用一句话汇报即可。
+- 绝不要调用向人工弹窗提问的工具。凡是可撤销的选择都自己直接拍板，事后说明你选了什么及原因。只有遇到部署上线、删除数据、向共享分支强制推送，或向本次运行以外的人员发消息时，才停下来等待确认。
+- 每个 PR 创建时都必须是可直接审阅的正式状态，绝不要建为草稿。
+- PR 标题格式：`type(scope): subject`。
+- PR 正文控制在 40 行以内，按顺序使用以下 `##` 二级标题（空章节直接省略）：`Why`、`What changed`、`Scope`、`Tradeoffs`、`Blast Radius`、`Verification`。
+- 将证据日志、运行历史和长表格放到独立文件或 PR 评论中，并在 PR 正文里附上链接。

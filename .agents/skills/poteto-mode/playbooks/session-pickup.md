@@ -1,11 +1,11 @@
-### Session pickup
+### 接手未完成会话
 
-**You own the resume point. Read the prior trail, don't redo it.**
+**你对续跑起点负责。读取前序会话轨迹接着做，不要推倒重来。**
 
-1. Locate the prior trail. A local transcript under the active workspace's `agent-transcripts/` directory (the system prompt names the path. Do not glob across `~/.cursor/projects/*/`, that crosses workspace boundaries and reads private chats from unrelated projects), a cloud-agent URL, or a pushed branch. Read the metadata overview and last messages first, then scan back for the decision points. Parse a long transcript in a subagent and keep the reduced timeline in the main thread (the **principle-guard-the-context-window** skill). Pick each subagent's reasoning level for the job, per the Subagents section.
-2. Reconstruct operational state. The branch and worktree, what already landed (`git log`, `git diff` against the base), the open todos, the decisions made. The prior trail is authoritative input. Resist the bias to re-derive it.
-3. Diff done vs pending. Compare what shipped against what was planned, name the resume point, do not re-run the prior repro or redo completed work. A "let me verify from scratch" pass means you're treating the trail as untrustworthy when it's authoritative.
-4. Route the remaining work to the matching playbook and pick the verdict: continue the execution, ship a finished recommendation, ratify or override a prior conclusion, or postmortem a failed run. The pickup playbook ends here. The routed playbook owns the rest.
-5. Verify the inherited claims against the original goal on the real artifact (the **principle-prove-it-works** skill). A passing prior self-report is not the proof.
+1. 找到前序会话轨迹。来源可以是当前活跃工作区 `agent-transcripts/` 目录下的本地会话记录（具体路径由系统提示词给出；严禁跨 `~/.cursor/projects/*/` 做通配搜索，那样会越过工作区边界读取无关项目的私密对话）、云端代理 URL，或者已推送的分支。先读元数据概览与最后几条消息，再往前倒查关键决策点。较长的会话记录交给子代理解析，主会话只保留提炼后的时间线，遵循**保护上下文窗口**（`principle-guard-the-context-window`）技能。按子代理调度章节的要求为每个子代理匹配合适的推理等级。
+2. 还原当前工作状态。查清所在分支与 worktree、已经落地的改动（查看 `git log` 以及相对基准分支的 `git diff`）、未完成的待办项以及已拍板的决策。前序会话轨迹就是权威输入，克制住自己从头重新推导一遍的冲动。
+3. 比对已完成与待办事项。对照原定计划核对已交付的内容，明确续跑起点，不要重跑前序会话已经做完的复现，也不要重做已完成的工作。动辄“让我从头重新验证一遍”，等于把本应作为权威依据的前序轨迹当成了不可信信息。
+4. 将剩余工作转入匹配的执行手册并选定处置结论，包括继续执行未完步骤、直接交付已成型的建议方案、确认或推翻前序结论，或者复盘一次失败的运行。接手流程到此结束，后续步骤由转入的执行手册接管。
+5. 在真实运行产物上对照最初目标核验继承下来的结论，遵循**用真实运行结果说话**（`principle-prove-it-works`）技能。前序代理自报通过不能算作验证证据。
 
-**Reply:** where the prior agent stopped, what you inherited vs redid (ideally nothing redone), the resume point, and the outcome.
+**回复内容：** 前序代理停在何处、哪些内容直接继承而哪些重做了（理想情况下不应重做任何工作）、本次续跑起点以及最终结果。

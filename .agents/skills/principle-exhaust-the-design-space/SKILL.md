@@ -1,9 +1,9 @@
 ---
 name: principle-exhaust-the-design-space
-description: "Apply when facing a novel UI interaction or architectural decision with no precedent in the codebase. Build 2-3 competing prototypes and compare side by side before committing."
+description: "面对代码库中没有先例的新型 UI 交互或架构决策时应用。在拍板定案前，先做出 2 到 3 个竞争性原型横向对比。"
 disable-model-invocation: true
 ---
 
-# Exhaust the Design Space
+# 多方案原型比选
 
-It also applies to product design decisions where user experience depends on feel, not logic.
+凡是用户体验取决于实际交互感受而非纸面逻辑的产品设计决策，同样适用本原则。

@@ -1,21 +1,21 @@
-### Feature
+### 新功能开发
 
-**You own the design. Plan, review, verify.** Delegate implementation. Stay in the lead.
+**你对方案设计负全责，统筹规划、审查与验证。** 将实现委派出去，自己掌控主线。
 
-1. Trace the affected subsystem.
-2. `architect` for the shape.
-3. Write the throughput checkpoint as four todo items. A dimension that genuinely does not apply (single file, no fan-out) keeps its item with `n/a: <reason>` rather than being dropped:
-   - **Blocking first steps.** Gates run before fan-out.
-   - **Independent workstreams.** Disjoint files, services, or layers parallelize. Shared writes serialize.
-   - **Shared mutable state.** Default to splitting the target (the **separate-before-serializing-shared-state** principle skill). Serialize only for real invariants.
-   - **Smallest safe decomposition.** If one worker is best, name why.
-4. Delegate code-writing to a subagent using your configured feature model (default `claude-opus-5-5-xhigh-fast`) with a specific scope (file paths, named data shape and its organizing structure per **principle-model-the-domain**, a state machine over scattered booleans, a table/registry over branching, a typed model over repeated shape assumptions, chosen before the delegate writes logic, and success criteria). Pick each subagent's reasoning level for the job, per the Subagents section. When the implementation admits multiple valid shapes (error handling, abstraction layer, test structure), delegate via the **arena** skill instead so the runners surface the alternatives and the cross-judge guards the pick. Mandatory: no skip-with-reason escape, and Laziness Protocol does not override it (the gain is review separation, not lines saved). A subagent forbidden to spawn satisfies this by owning the diff directly with the same review separation. No "standing by" reply that waits on a nested agent. Surgical edits, re-ground against the source for upstream-derived files. Port shared-primitive improvements to all consumers and verify each. Commit liberally.
-5. Verify on the matching surface. "Inconclusive" or wrong-surface is not a pass. Flag it.
-6. Rebase into small, ordered commits. Stack follow-ups.
-   Use the **sequence-verifiable-units** principle skill, building, verifying, and committing each small unit before the next.
-7. If the design is contested, `interrogate` before shipping.
-8. Run **Opening a PR**.
+1. 梳理受影响子系统的代码脉络。
+2. 调用 `architect` 确定整体结构。
+3. 将并行拆分检查点写为四条待办项；确不适用的维度（如单文件、无并行分发）保留条目并注明 `n/a: <原因>`，不得删去：
+   - **前置阻塞步骤。** 并行分发前必须先跑完的门禁。
+   - **独立工作流。** 互不重叠的文件、服务或层级并行；共享写入串行。
+   - **共享可变状态。** 默认拆分写入目标（`principle-separate-before-serializing-shared-state` 原则技能），仅针对真实业务不变式串行化。
+   - **最小安全拆分粒度。** 若单执行子代理最优，说明原因。
+4. 使用配置的 `feature` 模型（默认 `claude-opus-5-5-xhigh-fast`）将代码编写委派给子代理，并限定具体范围（文件路径、按 `principle-model-the-domain` 在子代理写逻辑前选定的数据结构与组织形式，如状态机替代零散布尔值、映射表或注册表替代分支、强类型模型替代跨文件重复结构假设，以及验收标准）。按“子代理调度”章节为各子代理选定推理档位。当实现存在多种合理方案（错误处理、抽象层、测试结构）时，改用 **arena** 技能派发，由各参测代理呈现备选方案、交叉评审代理把关选型。此项为硬性要求，不得找理由跳过，克制改动原则（`principle-laziness-protocol`）亦不豁免（收益在于编写与审查分离，而非省代码行数）。被禁止再派生子代理的执行体须在保持同等审查分离的前提下直接负责该 diff，不得回复“原地待命”干等嵌套代理。改动精准克制；上游派生文件须重新对照上游源码核实。共享基础组件的改进同步迁移至所有调用方并逐一验证。勤做小步提交。
+5. 在对应交互界面上实测验证。结论不明确（`Inconclusive`）或在错误交互界面上的验证均不算通过，必须明确标出。
+6. `rebase` 整理为细粒度有序提交，后续改动按分支堆叠成栈。
+   遵循 `principle-sequence-verifiable-units` 原则技能，每个小单元先构建、验证并提交，再推进下一个。
+7. 若设计方案存在争议，交付前先调用 `interrogate` 做多方质询。
+8. 执行 **发起 PR**（`opening-a-pr`）执行手册。
 
-Code-coupled work (one feature, one migration) goes to a single owner with the checkpoint inline. That owner fans out internally after the blocking phase. Parent-level fan-out is for slices that produce independent artifacts (audits, cross-subsystem investigations, competing experiments). Rewrite the checkpoint at phase boundaries. Spawn a fresh owner rather than chaining interrupts.
+代码强耦合的工作（同一功能或同一次迁移）连同并行拆分检查点一并交给单一负责代理，由其在完成前置阻塞阶段后自行在内部并行分发。父会话层面的并行分发仅用于产出彼此独立交付物的切片任务（专项审计、跨子系统排查、竞争性实验）。跨越阶段边界时改写并行拆分检查点。开启新阶段时派发全新负责代理，不要靠连续打断旧代理追加指令。
 
-**Reply:** what you built, what you chose and why, the throughput checkpoint, open decisions. Tables for design alternatives.
+**回复内容：** 已实现的功能、设计选型与理由、并行拆分检查点、待定决策项。多项设计备选方案对比一律使用表格呈现。

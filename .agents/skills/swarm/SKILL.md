@@ -1,41 +1,41 @@
 ---
 name: swarm
-description: "Fan out N parallel workers, drain them, and return one report. Use for /swarm, 'swarm this', or parallel coverage, races, gauntlets, and exploration."
+description: "并行派发 N 个执行子代理，等待全部完成后汇总返回一份报告。适用于 /swarm、并行分片覆盖、多方案竞速、多路并行严格检验与广度探索。"
 disable-model-invocation: true
 ---
 
-# Swarm
+# 并行子代理调度
 
-## Start
+## 起步准备
 
-Open a todolist with one entry per phase before launching anything.
+启动任何子代理前，先建立待办清单，为以下四个阶段各设一个条目：
 
-1. Frame
-2. Fan out
-3. Aggregate
-4. Report
+1. 界定任务
+2. 并行派发
+3. 汇总核验
+4. 出具报告
 
-## Phase A: Frame
+## 阶段 A：界定任务
 
-1. State the done predicate and the artifact or report the swarm must return.
-2. Choose the shape. Partition into slices, race N workers on identical briefs, or mix both. For a race or mixed shape, declare `first pass`, `rank all`, or `best-of` before spawning.
-3. Pick the worker model from the `swarm workers` line in `~/.cursor/rules/pstack-models.mdc`. If the rule or that line is missing, use `claude-opus-5-5-high-fast`. For `auto` or `inherit-parent`, omit `model` so the workers run on the parent model. If the Task tool rejects a slug, use the default and say so. If it rejects the default, use the closest valid slug of the same family from its error message. For a model race, name each arm's model up front. Pick each subagent's reasoning level for the job, per the Subagents section of the **poteto-mode** skill.
-4. Give each worker its own writable output when it writes. When workers verify or measure commits, each brief names the exact SHAs. A measurement brief also names the method (sample count, what one sample is, order). The worker records both in its result.
+1. 明确完成判定条件，以及本次并行调度最终必须交付的产物或报告。
+2. 选定调度形态。可以按分片拆分范围、让 N 个执行子代理持相同任务简报同台竞速，或者将两者结合。采用竞速或混合形态时，必须在启动前声明选优规则为 `first pass`、`rank all` 还是 `best-of`。
+3. 从 `~/.cursor/rules/pstack-models.mdc` 的 `swarm workers` 配置行选取执行子代理所用的模型；若该规则文件或配置行不存在，默认使用 `claude-opus-5-5-high-fast`。若配置为 `auto` 或 `inherit-parent`，省略 `model` 参数，使执行子代理直接沿用父会话模型。如果 `Task` 工具拒绝某个模型标识，改用默认模型并在报告中说明；如果连默认模型也被拒绝，从报错信息提示的可用标识中选取同家族最接近的一个。如果是多模型竞速，需事先明确指定各参赛分支所用的模型。参照 **poteto-mode** 技能的“子代理”章节为每个子代理选定推理强度。
+4. 凡涉及文件写入，为每个执行子代理分配各自独立的可写输出位置。当执行子代理负责验证或测量特定提交时，每份任务简报都必须写明准确的提交 SHA；测量类简报还必须写明测量方法（样本数、单次样本的定义、执行顺序），执行子代理必须在返回结果中同时记录这两项信息。
 
-## Phase B: Fan out
+## 阶段 B：并行派发
 
-Spawn all N workers in one message with `subagent_type: generalPurpose`, `environment: "cloud"`, `run_in_background: true`, and the step 3 model, left unset for `auto` or `inherit-parent`. Use `environment: "local"` only when the worker needs access to something on the user's computer.
+在同一条消息中并行启动全部 N 个执行子代理，传入 `subagent_type: generalPurpose`、`environment: "cloud"`、`run_in_background: true` 以及步骤 3 选定的模型（`auto` 或 `inherit-parent` 时留空不设）。只有当执行子代理确实需要访问用户本机资源时，才改用 `environment: "local"`。
 
-When a worker must start from a non-default pushed branch, pass `cloud_base_branch`.
+当执行子代理需要基于非默认分支的已推送远端分支启动时，传入 `cloud_base_branch`。
 
-Every brief stands alone. Include the goal, scope, exact slice or race arm, how to verify, and what to report. Reports use `PASS`, `ISSUES`, or `BLOCKED` with evidence. A worker that can prove a defect reports `ISSUES` and lists every issue it can prove, not only the first.
+每份任务简报都必须独立自足，完整写明目标、范围、具体负责的分片或竞速组别、验证方式以及汇报格式。汇报结果统一使用 `PASS`、`ISSUES` 或 `BLOCKED` 状态标签并附上实测证据。只要执行子代理能证实存在缺陷，就应汇报 `ISSUES`，并将所有能证实的问题悉数列出，不要只报第一个就停下。
 
-If a worker drops out, proceed with N-1 and note it.
+如果某个执行子代理中途掉线，按 N-1 个继续推进并在报告中注明。
 
-## Phase C: Aggregate
+## 阶段 C：汇总核验
 
-Read the terminal results. Drop a result that does not record the SHAs and method its brief names, and respawn that worker once. After a second miss, record a gap. A gap does not count as a pass. For coverage, every required slice needs a result. For a race, apply the selection rule declared up front. Use first pass, rank all, or best-of. Do not paste raw worker dumps.
+逐一读取各子代理的最终返回结果。如果某份结果没有按任务简报要求记录提交 SHA 和测量方法，将其作废并重新启动该执行子代理一次；若第二次仍缺失，记为一处缺口，缺口绝不能算作通过。对于分片覆盖任务，每个必测分片都必须拿到有效结果；对于竞速任务，执行事先声明的选优规则（`first pass`、`rank all` 或 `best-of`）。不要把执行子代理的原始长输出直接粘贴到回复中。
 
-## Phase D: Report
+## 阶段 D：出具报告
 
-Return one consolidated in-chat report with a result table, issue one-liners, gaps or dropouts, and the race rule when used.
+在聊天窗口中返回一份汇总报告，包含结果总表、单行问题摘要、覆盖缺口或掉线情况，以及实际采用的竞速选优规则（若使用了竞速模式）。

@@ -1,14 +1,14 @@
-### Trace forensics
+### 追踪产物取证
 
-**You own the diagnosis from the artifact.**
+**你负责从现成的采样产物中得出诊断结论。**
 
-Distinct from **Runtime forensics**, which instruments the live process. Here the capture already exists. The artifact is a fixed dataset, read it, don't re-run it. Keep tooling generic: a DevTools or trace parser for cpuprofile and `.json.gz`, a text editor for a spindump, your heap tooling for a heapsnapshot.
+这与对运行中进程实时插桩的**运行时取证诊断**（`runtime-forensics`）不同。在这里，采样文件已经存在。采样产物是一份固定的数据集，直接读取分析它，不要去重跑采集。使用通用解析工具即可，例如用 DevTools 或追踪解析器读取 `cpuprofile` 与 `.json.gz`、用文本编辑器查看 `spindump`、用常规堆分析工具解析 `heapsnapshot`。
 
-1. Identify the format and load it with the right tool. Parse large artifacts in a subagent (the **principle-guard-the-context-window** skill) and keep the reduced finding in the main thread. Pick each subagent's reasoning level for the job, per the Subagents section.
-2. Transform the raw artifact into a form you can query. Dump the trace or heap snapshot into sqlite, one row per sample, frame, or node. Reach the queryable shape before you read.
-3. Narrow to the cause. Query for the frames that hold the most time and walk the call tree to the hot path. For a leak, follow the retainer chain from the leaked object to a GC root. For a spindump, find the thread stuck on-CPU or blocked and its wait reason.
-4. Attribute to source. Map the hot frame to file, symbol, and line via the artifact's own symbols. A frame with no source mapping is not yet a diagnosis. Resolve the symbols, or say plainly the artifact does not carry them.
-5. If you have a paired capture, diff the before and after artifacts to confirm. Otherwise, mark the finding as the strongest hypothesis the artifact supports, not a confirmed cause.
-6. Hand back a cited diagnosis, no fix unless asked. Route to Bug fix or Perf issue once the cause is known. Throughput checkpoint stays one line: `throughput checkpoint: n/a, read-only forensics`.
+1. 识别文件格式并用合适的工具加载。体积较大的采样产物交给子代理去解析，主会话只保留提炼后的核心发现，遵循**保护上下文窗口**（`principle-guard-the-context-window`）技能。按子代理调度章节的要求为每个子代理匹配合适的推理等级。
+2. 将原始采样产物转换为可查询的结构化数据。把追踪记录或堆内存快照导入 sqlite，按采样点、调用帧或节点逐行存储。先落成可查询的结构，再开始阅读分析。
+3. 逐步收敛定位根因。针对耗时问题，查询占用时间最多的调用帧，并顺着调用树找出热点路径；针对内存泄漏，顺着引用保持链从泄漏对象一路追查到 GC 根节点；针对 `spindump`，找出持续占满 CPU 或处于阻塞状态的线程及其等待原因。
+4. 归因到具体源码。利用采样产物自带的符号信息，将热点调用帧映射到具体文件、符号名与行号。尚未映射回源码位置的调用帧还不能算作诊断结论；必须解析出源码符号，或者明确说明该采样产物未携带符号信息。
+5. 如果手头有成对的前后对比采样，通过比对两份采样产物的差异来确认结论；否则，将该发现明确标注为当前采样产物所能支撑的最强假设，而不要当成已证实的根因。
+6. 交付有据可查的诊断结论，除非用户明确要求，否则不要修改代码。查清原因后转入缺陷修复（`bug-fix`）或性能优化（`perf-issue`）执行手册。并行拆分检查点保持单行输出 `throughput checkpoint: n/a, read-only forensics`。
 
-**Reply:** the artifact and format, the reduced finding, the source location, the artifact paths, and whether a paired capture confirmed it.
+**回复内容：** 采样产物及其格式、提炼出的核心发现、对应源码位置、采样产物路径，以及是否有成对采样予以证实。

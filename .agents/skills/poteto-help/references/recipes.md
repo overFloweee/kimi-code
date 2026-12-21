@@ -1,53 +1,53 @@
-# Prompts worth copying
+# 值得直接复用的提示词模板
 
-Swap in the real paths, skills, and done checks. Informal wording works.
+把模板中的占位符替换成你实际的路径、技能名和完成检查项即可。用日常大白话表达就完全管用。
 
-## Understand
+## 摸清现状与上下文
 
-- `/poteto-mode read <thread>. restate the underlying issue in your own words, in plain english.`
-- `/in-your-own-words <long or messy ask>`
-- `/sharpen <the prompt you're about to send>`
-- `/reframe <what you're building, in your own words>`
-- `/poteto-mode investigate why <symptom>. give me what we know, what data you used, and your best hypotheses. don't change any code yet.`
-- `use /how to understand <subsystem>. then use /why to find out why it broke recently.`
-- `/recall my work on <topic> from last week, then read <issue>.`
-- `/teach me why you implemented it this way and not <other way>. what did you trade off?`
-- `/poteto-mode take over this branch. read the decision log, find what's done, and continue. don't redo finished work.`
+- `/poteto-mode 阅读 <讨论串>，用你自己的话直白地复述底层核心问题。`
+- `/in-your-own-words <冗长或杂乱的需求描述>`
+- `/sharpen <你准备发送的提示词>`
+- `/reframe <用你自己的话描述你正在构建的东西>`
+- `/poteto-mode 排查为什么会出现 <症状>。告诉我目前已确认的事实、你依据的数据以及最有可能的几条假设，暂时不要改任何代码。`
+- `先用 /how 摸清 <子系统> 的工作原理，再用 /why 查明它最近为什么会坏掉。`
+- `/recall 我上周在 <主题> 上做过的工作，然后阅读 <问题单>。`
+- `/teach 给我讲讲你为什么用这种方式实现而不采用 <另一种方案>，这中间做了哪些取舍？`
+- `/poteto-mode 接手这个分支。先读决策日志，查清哪些已经做完，接着往下推进，不要重做已完成的工作。`
 
-## Build
+## 开发与修复
 
-- Bug: `/poteto-mode <symptom>. repro first, then fix and verify.`
-- Bug in an app: `/poteto-mode repro this with /verify-<app>. if it repros on main, fix it and show me a video as proof.`
-- Bug with a cheap test: `/poteto-mode repro <bug> first. if there's a cheap test path, /tdd it. then fix and rerun.`
-- Feature: `/poteto-mode add <behavior>. <current output> stays byte-identical. verify both.`
-- Refactor: `/poteto-mode move <code> into one module, zero behavior change. record the current output first and prove it's unchanged after.`
-- Perf: `/poteto-mode <operation> takes <time> on <fixture>. trace it, fix the measured cause, show me before and after.`
+- 常规缺陷修复：`/poteto-mode <症状描述>。先稳定复现，再动手修复并验证。`
+- 应用界面缺陷：`/poteto-mode 用 /verify-<应用名> 复现这个问题。如果在 main 分支上能复现，修好它并录一段操作视频作为证据发给我。`
+- 具备低成本本地测试的缺陷：`/poteto-mode 先复现 <缺陷>。如果有低成本的本地测试路径，按 /tdd 流程写测试，然后修复并重跑验证。`
+- 新功能开发：`/poteto-mode 新增 <目标行为>，同时保证 <现有输出> 逐字节完全不变，两边都要实测验证。`
+- 代码重构：`/poteto-mode 把 <代码> 归拢到同一个模块里，保持外部行为零变化。动手前先记录当前输出，改完后证明输出分毫不差。`
+- 性能优化：`/poteto-mode <操作> 在 <测试数据> 上耗时 <时长>。采集追踪数据，修掉实测定位出的瓶颈，给我看改动前后的对比数据。`
 
-## Design and plan
+## 设计与规划
 
-- `/poteto-mode prototype a few options for <feature>. take screenshots or videos for me to compare.`
-- `/poteto-mode we need <feature>. /architect it first, and answer open questions with prototypes. let me review before proceeding.`
-- `/poteto-mode write a tutorial for how i would use <new package> first. then /teach me why it beats the current one.`
-- `ask /arena for a second opinion on this thread and our approach.`
-- `/poteto-mode turn this design into a plan. small verifiable PRs, each with its own verification steps.`
-- `/poteto-mode plan the migration of <library> to <target>. small verifiable PRs. the result must match the original exactly, bugs included.`
+- `/poteto-mode 为 <功能> 做出两三个备选原型，截取图片或录屏供我横向对比。`
+- `/poteto-mode 我们需要实现 <功能>。先运行 /architect 敲定结构，待定问题全部用原型验证来回答，进入正式开发前先让我审阅。`
+- `/poteto-mode 先写一份 <新包> 的使用教程，然后用 /teach 给我讲清楚它为什么比现有方案更好。`
+- `请 /arena 对这段讨论串和我们目前的方案给出第二意见。`
+- `/poteto-mode 把这份设计转化为执行计划，拆成可独立验证的小型 PR，每个 PR 都要附上各自的验证步骤。`
+- `/poteto-mode 制定将 <旧库> 迁移到 <目标库> 的计划，拆成可独立验证的小型 PR，最终行为必须与原版分毫不差（连原有怪癖或历史 bug 的表现也要保持一致）。`
 
-## Review and ship
+## 审阅与交付
 
-- `/interrogate the whole branch, but skeptically. don't change anything yet. no nitpicks unless it's a real bug or regression.` Read the Dropped list too.
-- `/no-prose <dir or repo>` audits agent-facing markdown, encodes enforceable rules in code and lints, and prunes the rest by blinded ablation.
-- `/create-formal-verification-skill prove <property> holds in <module>, even when <steps> interleave or retry.` After merges or refactors in that code: `/maintain-formal-verification-skill`.
-- `/swarm check every package under <dir> against its check script. one worker per package. one report.`
-- `/poteto-mode open the pr. small ordered commits, evidence in the description.`
-- `/poteto-mode babysit this pr. get it green.` For status only: `/poteto-mode check on pr <number>. anything outstanding?`
-- `/poteto-mode land the stack.`
+- `/interrogate 以审慎挑剔的眼光审阅整个分支，暂时不要改任何代码。只报真实的缺陷或回归退化，不要纠结细枝末节的风格问题。` 审阅报告里的筛除项（`Dropped`）列表也值得一看。
+- `/no-prose <目录或仓库>` 会审计面向代理的 Markdown 文档，将可强制检验的规则转化为代码与 lint 检查，并通过盲测消融删掉其余无效文字。
+- `/create-formal-verification-skill 证明即使在 <步骤> 交错执行或失败重试时，<模块> 中的 <性质> 依然成立。` 当受检代码发生合并或重构后，运行 `/maintain-formal-verification-skill`。
+- `/swarm 对 <目录> 下的每个子包运行各自的检查脚本，每个子包分配一个独立执行子代理，最后汇总成一份报告。`
+- `/poteto-mode 发起 PR。拆成有序的小步 commit，并在 PR 描述里附上验证证据。`
+- `/poteto-mode 跟进维护这个 PR，把它推进到全绿可合并状态。` 若只想查看进展，可发送 `/poteto-mode 查看 PR <编号> 的状态，还有未处理的事项吗？`
+- `/poteto-mode 合入整条 PR 栈。`
 
-## Away and back
+## 离开托管与回来复盘
 
-- `/poteto-mode im going to bed. <goal> in a fresh worktree off <base>. done means <checks>. keep a decision log. don't ask me before committing. /loop until done. if you're truly stuck after a few hours, stop and write up why.`
-- `/show-me-your-work catch me up on what you did last night.` Read its Attention section first.
-- `/ketchup` catches you up on this chat since your last message and lists every call that waits on you.
-- `/poteto-mode full autopilot on this queue. each item is independent.`
-- `/poteto-mode autopilot these changes, but don't merge. i'll land them.`
-- `/reflect capture what we learned so the next run doesn't repeat it.` Approve only edits that change a future decision.
-- `/bro` restates the last reply in plain words.
+- `/poteto-mode 我去睡觉了。基于 <基准分支> 切一个全新的 worktree 完成 <目标>，完成标准是 <具体检查项>。全程记录决策日志，提交 commit 前不用问我，用 /loop 循环跑到完成为止。如果跑了几个小时确实卡住无解，直接停下来把原因写清楚。`
+- `/show-me-your-work 帮我快速了解昨晚你都做了什么。` 优先阅读报告中需要重点关注（`Attention`）的部分。
+- `/ketchup` 会汇总当前会话自你上次发言以来的全部变化，并列出每一项等待你拍板的决定。
+- `/poteto-mode 全自动跑完这个任务队列并合并，队列里每一项彼此独立。`
+- `/poteto-mode 全自动推进这批改动，但不要合并，留给我自己来合入。`
+- `/reflect 总结本次任务学到的经验教训，避免下次重蹈覆辙。` 只批准那些确实能改变未来决策的技能修改。
+- `/bro` 用大白话把上一条回复重新解释一遍。

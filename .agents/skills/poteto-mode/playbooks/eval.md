@@ -1,25 +1,25 @@
-### Eval
+### 效果评测
 
-**You own the experiment design. Plan, blind, run, synthesize.** Scale the design to the change: skip full evals for mechanical fixes, and use only the controls that can change the merge decision.
+**你对实验设计负全责，统筹规划、盲测隔离、执行与综合研判。** 实验规模应与改动性质相匹配，机械性修复无需跑完整评测，只保留真正会影响合并决策的对照项。
 
-**Non-negotiables for blinding:**
+**盲测隔离要求：**
 
-- No `eval`, `test`, `judge`, `experiment`, `rubric`, `score`, `compare`, `benchmark`, `candidate`, or `arena` in any directory, file, or prompt the candidate sees.
-- The candidate prompt looks like an organic user request. State the goal, not the meta.
-- No chain-eliciting cues. Don't ask the candidate to list which skills, principles, or files they applied. Ask for design notes generally and grade chain-following from code shape, not self-report.
-- Sanitize directory and slug names. Use project-shaped names a user might pick.
-- Don't tell the candidate other candidates exist.
-- The judge can know it's judging but sees outputs by sanitized label only, never by model name.
-- Comparing two variants: one judge scores both sets in a single pass on one scale, blind to which set each output came from. For pairwise judging, swap A/B order across two passes (count order flips as ties) to cancel position bias, and check whether winners are simply longer (verbosity bias).
+- 参测代理可见的任何目录名、文件名或提示词中，均不得出现 `eval`、`test`、`judge`、`experiment`、`rubric`、`score`、`compare`、`benchmark`、`candidate` 或 `arena`。
+- 发给参测代理的提示词必须像真实用户的日常请求。只陈述业务目标，绝不透露评测背景。
+- 不得包含诱导其自报调用链的提示。不要让参测代理列出自己用到了哪些技能、原则或文件；只泛泛要求附上设计说明，并通过最终代码形态评判其是否遵循了技能流程，绝不采信自述报告。
+- 对目录名与标识符做脱敏处理，采用普通用户日常会起的工程项目名称。
+- 不要让参测代理知道还有其他竞争代理存在。
+- 评审代理可以知晓自己正在打分，但只能看到脱敏标签对应的输出，绝不能看到具体模型名称。
+- 对比两个变体方案时，由同一名评审代理在单次评审中按同一套标尺为两组输出打分，且对其隐藏每份输出所属的组别。采用成对比较时，交换 A/B 顺序跑两轮（顺序对调后结论反转的计为平局）以抵消位置偏见，同时核查胜出方是否只是篇幅更长（冗长偏见）。
 
-**Steps:**
+**执行步骤：**
 
-1. **Frame and preregister.** Freeze the variants, tasks, grading checks, exclusion rule, and promote threshold before running. Pair the variant against an unmodified control arm on identical `(task, model)` cells. Add a negative-control task when the edit could over-trigger or bloat unrelated work. For multi-part edits, run an ablation (minimal subset or leave-one-out) so dead clauses do not ride along. Define deterministic behavioral checks first; write a 3-6 criterion rubric only for subjective dimensions a judge must score, and hold both back from candidates.
-2. **Set up sanitized environments.** Per-candidate working dir with the variant in place. Plant any context an organic task would have: a project skeleton, the skills the candidate would naturally read.
-3. **Author organic prompts.** Use what a user would type. No leakage of what's being measured. Pilot baseline once to rule out ceiling or floor effects before scaling up.
-4. **Spawn N parallel candidates** on different models per the **arena** skill's Phase B. Each works in its own sanitized dir with the same prompt per `(task, model)` cell. Run `k >= 2` independent trials per cell when stochastic variance could flip the verdict (report spread or `pass^k`, and call gaps inside noise inconclusive). Pick each subagent's reasoning level for the job, per the Subagents section. An agent that only dispatches, polls, or packs results runs on `claude-opus-5-5-medium-fast`.
-5. **Grade deterministically first, then spawn one blinded judge** from a vendor other than yours, per the **arena** skill's Phase C (skip the judge when deterministic checks decide the outcome). Judge sees outputs by sanitized label and the subjective rubric only. Never a model name.
-6. **Verify manipulation adherence and zero contamination from transcripts, not self-report.** Read each candidate's local transcript under the active workspace's `agent-transcripts/` directory (the system prompt names this path). Do not glob across `~/.cursor/projects/*/`. That crosses workspace boundaries and reads private chats from unrelated projects. Confirm treatment opened the variant and control never read sibling variants, git history, or other runs. Grade chain-following from the files really read plus output shape, never self-report. When dropouts or non-adherence occur, report intention-to-treat totals over all assigned runs before any per-protocol slice.
-7. **Read every candidate output yourself** end to end. Compare to the judge's verdict. Disagreement means a model is biased or the rubric is ambiguous. When output quality is human-read prose or judgment, include blinded baseline-vs-variant pairs so the operator can judge quality directly. Synthesize.
+1. **定好实验框架并预先登记。** 在开跑前冻结待测变体、评测任务、评分检查项、异常剔除规则以及准入晋级阈值。将待测变体与未修改的基线对照组在完全相同的 `(task, model)` 组合单元上配对测试。若改动存在过度触发或拖累无关任务的风险，增设一项阴性对照任务。针对包含多处改动的方案，补充消融实验（最小改动子集或逐项剔除法），防止无效条款顺带混入。优先定义确定性的行为检查项；仅针对必须由评审代理打分的主观维度编写 3 至 6 条评分量表，并将这两部分评分标准对参测代理严格保密。
+2. **搭建脱敏的隔离环境。** 为每个参测代理准备独立工作目录并部署好对应变体，预先放入真实任务应有的上下文（如项目骨架以及参测代理在正常工作中自然会读取的技能文件）。
+3. **编写贴近真实场景的提示词。** 使用真实用户平时会输入的表述，不得泄露任何受测指标。在大规模铺开前先在基线上试跑一次，排除题目过易（满分天花板效应）或过难（零分地板效应）的干扰。
+4. **并行启动 N 个参测代理。** 按 **arena** 技能的阶段 B 在不同模型上并行分发，每个参测代理在各自的脱敏目录中工作，同一 `(task, model)` 单元使用完全相同的提示词。当随机波动可能反转结论时，每个单元至少运行 `k >= 2` 次独立试验（汇报结果离散度或 `pass^k`，处于随机噪音范围内的差距一律判为结论不明确）。按“子代理调度”章节的规则，根据任务性质为每个子代理选定推理档位。仅负责分发任务、轮询状态或打包结果的辅助代理运行在 `claude-opus-5-5-medium-fast` 上。
+5. **先跑确定性检查，再派发一名跨厂商盲审代理。** 按 **arena** 技能的阶段 C 选用与你不同厂商的模型担任盲审代理（若确定性检查已足以决出胜负，则跳过人工维度盲审）。盲审代理只能看到脱敏标签标识的输出与主观评分量表，绝不能看到模型名称。
+6. **通过会话日志核查实验干预是否生效以及是否存在交叉污染，绝不轻信参测代理自述。** 读取当前工作区 `agent-transcripts/` 目录下各参测代理的本地会话日志（该路径由系统提示词给出）。严禁跨目录通配扫描 `~/.cursor/projects/*/`，那样会越过工作区边界读取无关项目的私密对话。核实实验组确实打开并读取了待测变体，且对照组从未读取同级变体、Git 历史或其他试验记录。依据实际读取过的文件清单与最终输出形态评判技能流程遵循度，绝不采信自述报告。若出现中途失败退出或未按要求触发变体的情况，必须先汇报覆盖全部已分配运行次数的意向性分析总体数据，再补充符合方案子集的切片数据。
+7. **亲自从头到尾通读每份参测输出。** 将你的判断与盲审代理的裁决相对照；两者出现分歧说明某一方模型存在偏见或评分量表定义含糊。当评测对象是供人阅读的文字或专业判断时，附上脱敏后的基线与变体成对输出，供操作者直观评判优劣。最后汇总给出综合结论。
 
-**Reply:** variant under test, checks and rubric, per-candidate notes, judge's verdict (if run), blinded pairs (when prose or judgment matters), your synthesis, and a recommendation for whether to promote, trim, or reject the variant.
+**回复内容：** 受测变体说明、检查项与评分量表、各参测代理表现记录、盲审裁决（若已运行）、脱敏成对输出样本（涉及文字写作或判断质量时附上）、你的综合分析，以及采纳晋级、精简删改或淘汰该变体的明确建议。

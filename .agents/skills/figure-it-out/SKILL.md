@@ -1,52 +1,52 @@
 ---
 name: figure-it-out
-description: "Design an auditable playbook when no narrower one fits: a large migration, an ambitious multi-part change, or work a human reviews after stepping away. Scales rigor to the task, runs a hypothesis loop, and logs decisions. Use for /figure-it-out or 'figure it out'."
+description: "当没有现成的专项执行手册可用时（如大型迁移、多模块重大改造，或人类离开后事后审阅的任务），量身设计一套可审计的执行手册。按任务风险匹配严谨度，运行假设验证循环并记录决策轨迹。适用于 /figure-it-out 或自主规划复杂未知任务。"
 disable-model-invocation: true
 ---
 
-# Figure it out
+# 自主规划执行方案
 
-When the task matches no playbook, design one. The deliverable before any code is the workflow itself: a sequence of phases that scales rigor to the task, runs the scientific method, and leaves a decision trail a human can audit after stepping away.
+当任务没有现成的执行手册可套用时，就亲自设计一套。动手写任何代码前，先交付这套工作流本身。它由一系列阶段组成，按任务风险匹配严谨度，采用科学实验方法验证假设，并留下完整的决策轨迹，方便人类离开后回来审计。
 
-## Start
+## 起步准备
 
-Open a todolist whose first item is to read the Principles section of the **poteto-mode** skill. Then add the phases below as todos.
+先建立一份待办清单，第一项固定为阅读 **poteto-mode** 技能中的“工程原则”章节，随后把下方各个阶段依次加入待办事项。
 
-## Phase A: Frame
+## 阶段 A：界定任务
 
-Ground first, then commit. Don't start the run until you can state:
+先摸清现状，再正式投入执行。在能够明确陈述以下三点之前，不要启动长程运行：
 
-- The definition of done as a falsifiable predicate (the **prove-it-works** principle skill).
-- Scope, quantified: rough units and effort, plus the blockers grounding surfaced.
-- The rigor level, biased high. One-way doors and high blast radius get more. Reversible low-stakes steps get less. Rigor is gates and artifacts, not "try harder".
+- 可证伪的完成判定条件（遵循“用真实运行结果说话”原则技能 `prove-it-works`）。
+- 量化的任务范围，包含大致拆解的单元数、工作量估算，以及前期摸底发现的阻碍项。
+- 宁严勿松的严谨度等级。面对难以逆转的决策和影响范围大的改动，提高严谨度；面对可逆且低风险的步骤，适当精简。严谨度体现在实打实的门禁检查与交付产物上，而不是一句空洞的“再认真一点”。
 
-Present the framing and tradeoffs before committing to a long run. Reversible work proceeds (the **never-block-on-the-human** principle skill), but a multi-hour run earns one checkpoint.
+正式投入长耗时运行前，先向用户展示任务界定与权衡取舍。可逆的工作默认直接推进（遵循“可逆工作不要停下等人工确认”原则技能 `never-block-on-the-human`），但耗时数小时的长程任务值得在开跑前设一次人工确认点。
 
-## Phase B: Design the workflow
+## 阶段 B：设计工作流
 
-Decompose into atomic, independently-landable units. Sequence riskiest-unknown-first. Scaffold and verification come before features (the **foundational-thinking** principle skill).
+将任务拆解为原子化、可独立交付的小单元。把未知风险最高的部分排在最前面；基础脚手架与验证手段要先于业务功能落地（遵循“数据结构先行”原则技能 `foundational-thinking`）。
 
-- Build the verification harness before the work, with the baseline captured from the pre-change state, so the check reads as "old value vs new value".
-- For one-way-door design decisions, run the **architect** skill (it runs **arena**). Skip it for mechanical work whose shape is already concrete. A second arena over a settled design is over-engineering (the **laziness-protocol** principle skill).
-- Decide what fans out. Parallelize only across seams, and give each worker its own worktree or branch (the **separate-before-serializing-shared-state** principle skill). Don't over-fan. Pick each subagent's reasoning level for the job, per the Subagents section of the **poteto-mode** skill.
-- Write the designed phase list down. That list is what the human reviews.
+- 在动手改代码前先搭建验证脚本，并采集改动前的基线数据，让每次检查都能直观呈现“旧值对比新值”。
+- 遇到难以逆转的架构设计决策，调用 **architect** 技能（内部会按需调度 **arena**）；结构已经清晰确定的机械性工作则直接跳过。对已有定论的设计再跑一轮 **arena** 属于过度工程（遵循“克制改动原则”技能 `laziness-protocol`）。
+- 决定哪些环节并行分发。只在模块边界清晰的地方做并行拆分，并为每个执行子代理分配独立的 `worktree` 或分支（遵循“先隔离共享状态，再考虑串行化”原则技能 `separate-before-serializing-shared-state`）。不要盲目铺开过多并发。参照 **poteto-mode** 技能的“子代理”章节为每个子代理选定推理强度。
+- 把设计好的阶段清单写下来，作为供人类审阅的核心依据。
 
-Then execute the design. Add its steps to the todolist as concrete items between the Phase C and Phase D entries. Run each under the Phase C loop discipline, and weave the Phase D log through them, a row as each step lands, rather than saving the whole trail for the end.
+随后按这份设计投入执行。将设计出的具体步骤作为待办项插入待办清单的阶段 C 与阶段 D 之间。每个步骤都严格按阶段 C 的实验循环准则推进，并将阶段 D 的日志记录穿插其中，每落地一步就记一行，不要等全部做完才回头补写整份轨迹。
 
-## Phase C: Run the loop
+## 阶段 C：运行实验循环
 
-Each unit is an experiment. State the hypothesis, make the smallest change, measure against the predicate on the real artifact, keep it if it advanced, revert it if it didn't. Apply the **sequence-verifiable-units** principle skill, verifying each unit before starting the next instead of batching checks at the end.
+每个工作单元都是一次受控实验。先写明假设，做出最小改动，在真实产物上对照完成条件进行实测；有实质推进就保留，没有推进就回滚。遵循“拆分为可独立验证的小步提交”原则技能（`sequence-verifiable-units`），每完成一个单元立即验证通过后再开启下一个，绝不要把检查攒到最后统一跑。
 
-- Verify by inspecting the artifact, never a self-report. When something passes too easily, suspect the observation method before the system.
-- Pair delegated work with a judge. If a worker games the gate, reset and harden the contract. If the gate itself is wrong, fix the gate in its own change rather than routing around it.
-- A verdict is VERIFIED, NOT VERIFIED, or INCONCLUSIVE. Inconclusive is not a pass. Don't hide a negative.
+- 验证必须直接检查真实产物，绝不采信口头自报的通过结论。当某项检查过得异常轻松时，先怀疑观测手段本身漏检，再下结论说系统没问题。
+- 为委派出去的任务配一名独立的评审子代理。如果执行子代理钻门禁检查的空子，立即重置其改动并收紧验收契约；如果门禁检查本身有误，单独提一个改动把门禁修好，绝不要绕着门禁走。
+- 判定结论只能是 `VERIFIED`、`NOT VERIFIED` 或 `INCONCLUSIVE`。`INCONCLUSIVE` 不等于通过，严禁掩饰未通过的结果。
 
-## Phase D: Keep the audit trail
+## 阶段 D：维护审计轨迹
 
-Log the run via the **show-me-your-work** skill. figure-it-out's work is usually ambitious enough to commit the trail so the reviewer can read it in the PR. The trail plus the diff is what lets the human come back and trust the work.
+调用 **show-me-your-work** 技能记录整个执行过程。`figure-it-out` 处理的任务通常规模可观，值得将决策轨迹一并提交进仓库，方便审阅者直接在 PR 里对照阅读。唯有完整的决策轨迹加上代码 `diff`，才能让离开后回来接手的人类放心地信任这套改动。
 
-## Phase E: Verify and hand back
+## 阶段 E：整体验证与交付
 
-Check the whole against the Phase A predicate on the real product, not just the harness. Encode any recurring correction as a gate, a lint rule, a check, or a script (the **encode-lessons-in-structure** principle skill).
+回到真实产品环境（而不只是局部验证脚本），对照阶段 A 设定的完成条件做一次全盘检验。把执行过程中反复出现的纠偏动作固化为门禁检查、代码检查规则、自动化校验或脚本（遵循“把经验固化到工具与检查中”原则技能 `encode-lessons-in-structure`）。
 
-**Reply:** the playbook you designed, the rigor level and why, the decision-trail path, what's verified against the predicate, and what's still open.
+**回复内容：** 你设计的执行手册、选定的严谨度等级及理由、决策轨迹文件路径、对照完成条件已验证通过的事项，以及尚待解决的遗留问题。

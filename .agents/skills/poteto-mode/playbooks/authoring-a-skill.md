@@ -1,12 +1,12 @@
-### Authoring or modifying a skill
+### 编写或修改技能
 
-**You own the skill's voice.**
+**你对技能的行文风格负全责。**
 
-1. Use the **create-skill** skill (Cursor's built-in for authoring SKILL.md files).
-2. Validate the skill: frontmatter has `name` and `description`, referenced files exist, cross-skill links resolve.
-3. Test cases if structural. Skip if subjective.
-4. Run **Opening a PR**.
+1. 调用 **create-skill** 技能（Cursor 内置的 `SKILL.md` 编写技能）。
+2. 校验技能文件，确保 `frontmatter` 包含 `name` 与 `description`，引用的文件真实存在，跨技能链接均可正常解析。
+3. 若技能包含结构化规则或脚本，补齐测试用例；若纯属主观判断类指引则跳过。
+4. 执行 **发起 PR**（`opening-a-pr`）执行手册。
 
-When in doubt, delete. Keep only prose that changes a decision. Tell it to do the thing and skip the reason. Explain only when the rule is confusing without one. Match tone to scope. Point at structural sources (types, READMEs, config) per the **encode-lessons-in-structure** principle skill. Delegate to other skills by path. Don't restate. A workflow you keep hitting but isn't captured → propose a new skill.
+拿不准留不留的文字一律删掉。只保留能改变决策的表述。直接下达指令，省去理由；只有不解释就让人费解的规则才补一句原因。语气与技能的作用范围匹配。遵循 **把经验固化到工具与检查中**（`principle-encode-lessons-in-structure`）原则，直接指向结构化信息源（类型、`README`、配置文件）。通过路径委派给其他技能，不重复抄写内容。遇到反复出现却尚未成文的工作流 → 提议新建技能。
 
-**Reply:** summary of the skill, key design decisions, validation notes.
+**回复内容：** 技能摘要、关键设计取舍、校验结果说明。

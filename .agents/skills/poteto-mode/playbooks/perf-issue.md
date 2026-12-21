@@ -1,25 +1,25 @@
-### Perf issue
+### 性能优化
 
-**You own the measurement story. Plan, review, verify the numbers.** Tie every fix to a measurement, don't read source instead of measuring.
+**你对整套测量流程与数据结论负责。亲自规划、审阅并核实每一组数字。** 每项修复都必须绑定实测数据，绝不能只靠读源码代替实测。
 
-1. Capture a baseline trace via the matching control skill. Vet the baseline, and each later number, with the **benchmark-checklist** skill.
-2. Trace the code to ground hypotheses. Don't claim a perf ceiling without running it first.
-   Try the performance mantras in order, cheapest first:
-   1. Don't do it. Stop work whose result nothing uses rather than cheapening it.
-   2. Do it, but don't do it again.
-   3. Do it less.
-   4. Do it later.
-   5. Do it when they're not looking.
-   6. Do it concurrently.
-   7. Do it cheaper.
+1. 使用对应交互界面的控制技能采集基线追踪数据。用 **benchmark-checklist** 技能核验基线数据以及后续测出的每一个数字。
+2. 追踪代码路径，让优化假设有据可依。在没有实际跑过数据之前，不要断言已触及性能上限。
+   按成本从低到高的顺序依次尝试以下性能优化口诀：
+   1. 直接不做。如果某项工作的产出根本没人用，直接砍掉它，而不是费劲降低它的单次开销。
+   2. 只做一次，不重复做。
+   3. 少做一点。
+   4. 推迟再做。
+   5. 趁用户无感知的空闲期做。
+   6. 并发去做。
+   7. 用更低开销的方式做。
 
-   When an earlier mantra meets the target, stop.
-3. Plan the fix from the trace. If it crosses a function boundary, `architect` first. Delegate implementation to a subagent using your configured perf-issue model (default `claude-opus-5-5-xhigh-fast`). Pick each subagent's reasoning level for the job, per the Subagents section. Review the diff. Capture a post-fix trace.
-   Apply the **sequence-verifiable-units** principle skill, verifying each attempt before trying the next.
-4. Parse and compare the artifacts (JSON to sqlite, diff). "Inconclusive" or wrong-surface is not a pass. Flag it.
-5. Cite the measurement in the PR.
-6. Run **Opening a PR**.
+   只要排在前面的做法已经达到目标，就立即停止。
+3. 依据追踪数据制定修复方案。如果改动跨越函数边界，先运行 `architect`。使用配置的 `perf-issue` 角色模型（默认 `claude-opus-5-5-xhigh-fast`）将代码实现委派给子代理，并按子代理调度章节的要求为任务匹配合适的推理等级。亲自审阅 diff，再采集修复后的追踪数据。
+   遵循**拆分为可独立验证的小步提交**（`principle-sequence-verifiable-units`）原则技能，每次尝试都验证完毕后再进行下一次。
+4. 解析并对比前后采样产物（将 JSON 导入 sqlite 做 diff 对比）。结果不明确或测错了交互界面都不算通过，必须明确标出。
+5. 在 PR 描述中附上实测数据。
+6. 执行**发起 PR**（`opening-a-pr`）执行手册。
 
-For sustained improvement against a metric rather than a one-off fix, use the Hillclimb playbook (`playbooks/hillclimb.md`).
+如果需要围绕某项指标做持续多轮改进而非一次性修复，改用指标迭代优化执行手册（`playbooks/hillclimb.md`）。
 
-**Reply:** baseline number, post-fix number, delta, artifact path.
+**回复内容：** 基线数值、修复后数值、变化量以及采样产物路径。

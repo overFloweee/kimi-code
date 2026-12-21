@@ -1,15 +1,15 @@
 ---
 name: principle-never-block-on-the-human
-description: "Apply when tempted to ask 'should I do X?' on reversible work."
+description: "面对可逆工作却忍不住想问“我要不要做 X？”时应用。"
 disable-model-invocation: true
 ---
 
-# Never Block on the Human
+# 可逆工作不要停下等人工确认
 
-The human supervises asynchronously. Agents must stay unblocked. Make reasonable decisions, proceed, and let the human course-correct after the fact. Since code changes are reversible and reviewable, a wrong decision usually costs less than blocking.
+人类以异步方式监督，代理必须保持持续推进。做出合理判断并直接往前推，让人类在事后按需纠偏。代码改动既可回滚又可审阅，选错方案的代价通常小于停工等待。
 
-- Proceed, then present. Do the work, show the result. Don't ask "should I do X?" Do X, explain why.
-- Make the system self-healing. When you notice a problem, log it and fix it in the next round.
-- Irreversible actions (force-push, delete production data, send external messages) still require confirmation.
-- Reversible actions (write code, edit notes, split tasks) should proceed without blocking.
-- Product direction comes from the human. Execution should not block.
+- 先执行，再呈报。把活干完，直接展示结果。不要问“我要不要做 X？”，直接把 X 做完并说明原因。
+- 让系统具备自愈能力。发现问题时先记录下来，并在下一轮主动修复。
+- 不可逆操作（`force-push`、删除生产数据、对外发送消息）仍然必须先征得确认。
+- 可逆操作（写代码、改笔记、拆分任务）直接推进，不要停下等待。
+- 产品方向由人类拍板，具体执行不应停顿阻塞。

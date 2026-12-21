@@ -1,16 +1,16 @@
-# Render a chart
+# 渲染图表
 
-Install the npm package `pele@1.9.0` once outside the repo. Use Pele to render each `.mmd` file you show, and write each SVG beside its `.mmd` file with the same base name. Give each SVG to the operator. See the [Pele API](https://pele.run/api). Pass `{ limit: 1_000_000, outputLimit: 8_000_000, maxEdges: 10_000 }` to `render`, because Pele's defaults are too small for a 500-state chart. When Pele throws a `PeleError`, show the operator the Mermaid text and the error.
+在仓库外部一次性安装 npm 包 `pele@1.9.0`。使用 Pele 渲染你展示的每一个 `.mmd` 文件，并将生成的每个 SVG 文件以相同的主文件名写在对应 `.mmd` 文件旁边，随后把每个 SVG 交给操作者。具体用法参见 [Pele API](https://pele.run/api)。调用 `render` 时传入 `{ limit: 1_000_000, outputLimit: 8_000_000, maxEdges: 10_000 }`，因为 Pele 的默认限制不足以容纳 500 个状态的图表。如果 Pele 抛出 `PeleError`，将 Mermaid 源码文本和具体错误信息一并展示给操作者。
 
-## Colors
+## 配色样式
 
-Pele ignores Mermaid `theme` and `themeVariables`. Set `--pele-*` CSS variables on `.pele`, as listed in the [Pele theming reference](https://pele.run/theming).
+Pele 会忽略 Mermaid 的 `theme` 和 `themeVariables` 配置。请参照 [Pele 主题配置文档](https://pele.run/theming)，在 `.pele` 选择器上设置 `--pele-*` CSS 变量。
 
-For TLA+ `stateDiagram-v2` charts, each state gets its group color class, such as `class sN teal`. Bad states get `breaks` or `mayBreak`, shortest bug paths get `bugPath`, and states repeated forever by a `PROPERTY` counterexample get `repeats`. Only `breaks` and `mayBreak` have `classDef` lines in the `.mmd` file.
+在 TLA+ 的 `stateDiagram-v2` 图表中，每个状态都会带上所属分组的颜色类名（例如 `class sN teal`）。违规状态会附加 `breaks` 或 `mayBreak` 类，最短缺陷路径上的状态附加 `bugPath` 类，在 `PROPERTY` 反例中无限循环重复的状态附加 `repeats` 类。`.mmd` 文件内部只为 `breaks` 和 `mayBreak` 生成了 `classDef` 定义行。
 
-For Lean 4 `flowchart TD` charts, `lemmas.mmd` and `proof.mmd` emit `classDef` and `class` lines for `target`, `goalRoot`, `subRoot`, `termRoot`, `closed`, `sorry`, `error`, `open`, `axiom`, `native`, `restsOn`, `doubtPath`, `folded`, `stub`, and `note`. Flowchart nodes render as `rect`, `polygon`, or `circle`, so the CSS rules below match all three.
+在 Lean 4 的 `flowchart TD` 图表中，`lemmas.mmd` 和 `proof.mmd` 会为 `target`、`goalRoot`、`subRoot`、`termRoot`、`closed`、`sorry`、`error`、`open`、`axiom`、`native`、`restsOn`、`doubtPath`、`folded`、`stub` 和 `note` 生成 `classDef` 与 `class` 声明行。流程图节点会被渲染为 `rect`、`polygon` 或 `circle` 元素，因此下方的 CSS 规则同时匹配这三种标签。
 
-Pele writes `classDef` colors as inline `style` attributes, which take precedence over normal CSS rules. The mark rules below use `!important` so dark mode overrides those inline colors, and come after group colors so marks show over them. Put this `<style>` block first inside the root `<svg>` element so the SVG is valid XML and follows the viewer's light or dark theme.
+Pele 会将 `classDef` 中的颜色写成内联 `style` 属性，其优先级高于普通 CSS 规则。下方的违规与状态标记规则使用了 `!important`，以便在深色模式下覆盖这些内联颜色，并且排在分组配色规则之后，确保标记颜色优先于分组底色显示。请将这段 CSS 包在 `<style>` 标签中，放在根元素 `<svg>` 内部的最前面，使生成的 SVG 保持合法的 XML 结构，并能自动跟随查看器的浅色或深色主题。
 
 ```css
 .pele {

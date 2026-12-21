@@ -1,11 +1,11 @@
-### Runtime forensics
+### 运行时取证诊断
 
-**You own the diagnosis. Instrument the live process, don't theorize from source.** The deliverable is a cited diagnosis, not a fix.
+**你对诊断结论负责。直接对运行中的进程插桩取证，不要只盯着源码空想推演。** 本手册的交付物是有据可查的诊断结论，而不是代码修复。
 
-1. Capture the live signal on the matching surface via the control skill: a CPU profile for a spinning process, a heap snapshot for a leak, a CDP trace for a visual glitch. A real artifact, not a guess.
-2. Reduce the artifact to the smoking gun: the function on the hot path, the retainer chain from the leaked object to a GC root, the loop firing without input. Parse large artifacts in a subagent (the **guard-the-context-window** principle skill), keep the reduced finding in the main thread. Pick each subagent's reasoning level for the job, per the Subagents section.
-3. Prove the mechanism before believing it. Inject instrumentation via CDP eval on the running process, or hotfix the live code without reloading, to confirm the hypothesis cheaply.
-4. Map the finding back to source: file, symbol, the line that allocates or schedules.
-5. Throughput checkpoint stays one line: `throughput checkpoint: n/a, read-only forensics`.
+1. 通过控制技能在对应交互界面上采集实时运行信号，例如进程空转打满时采集 CPU profile、内存泄漏时采集堆内存快照、视觉渲染异常时采集 CDP 追踪记录。必须拿到真实的采样产物，绝不凭空猜测。
+2. 从采样产物中提炼出直接根因证据，例如热点路径上的具体函数、从泄漏对象通向 GC 根节点的引用保持链，或者无外部输入却在持续触发的循环。体积较大的采样产物交给子代理去解析，主会话只保留提炼后的核心发现，遵循**保护上下文窗口**（`principle-guard-the-context-window`）原则技能。按子代理调度章节的要求为每个子代理匹配合适的推理等级。
+3. 先证实作用机制，再采信结论。通过 CDP eval 向运行中的进程动态注入探针，或在不重载页面的前提下热改运行态代码，用最低成本验证假设是否成立。
+4. 将取证结论映射回源码，精确定位到具体文件、符号以及执行内存分配或调度的代码行。
+5. 并行拆分检查点保持单行输出 `throughput checkpoint: n/a, read-only forensics`。
 
-**Reply:** the signal captured, the reduced finding, how you proved the mechanism, the source location, artifact paths. No fix unless asked. Hand back to Bug fix or Perf once the cause is known.
+**回复内容：** 采集到的实时信号、提炼出的核心发现、证实作用机制的方法、对应源码位置以及采样产物路径。除非用户明确要求，否则不要动手修代码。查清根因后交还给缺陷修复（`bug-fix`）或性能优化（`perf-issue`）执行手册。

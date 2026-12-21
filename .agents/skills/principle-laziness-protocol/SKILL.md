@@ -1,10 +1,10 @@
 ---
 name: principle-laziness-protocol
-description: "Apply when refactoring, evaluating diff size, or tempted to add abstractions, layers, or signal threading. Bias toward deletion and the smallest change that solves the problem."
+description: "重构代码、评估 diff 规模，或忍不住想加抽象层、包装层与跨层透传信号时应用。倾向于删减代码，用能解决问题的最小改动完成任务。"
 disable-model-invocation: true
 ---
 
-# Laziness Protocol
+# 克制改动原则
 
-- **Consolidate decisions.** Do not repeat the same choice in several places. Put it behind one source of truth and pass the result as a simple flag.
-- **Minimize the diff.** Make the smallest change that solves the problem. Fewer lines beat "elegant" boilerplate.
+- **集中同类判断。** 不要在多处重复做同一个分支决定。把它集中到唯一事实来源处计算一次，再把结果作为简单标记传下去。
+- **最小化 diff。** 只做能解决问题的最小改动。更少的代码行数，胜过所谓“优雅”的样板代码。
