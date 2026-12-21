@@ -28,11 +28,14 @@ interface StackMatrixReport {
     externalMenuNonOcclusionChecks: number;
     tooltipFocusPreservationChecks: number;
     toastFocusPreservationChecks: number;
+    toastNativePagePassthroughChecks: number;
+    toastActionRoundTrips: number;
     actionRoundTrips: number;
     preserveFocusChecks: number;
     flippedPlacements: number;
     modelFlyoutLayouts: number;
   };
+  toastRemoveCountAfterDestroy: number;
 }
 
 const OVERLAY_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>Overlay</title></head><body><script>
@@ -63,6 +66,19 @@ const CONTROL_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>Co
 window.kimiBrowserControl.ready();
 </script></body></html>`;
 
+const TOAST_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>Toast</title></head><body><script>
+window.kimiBrowserToast.onConfig((cfg) => {
+  if (cfg.items.length === 0) {
+    window.kimiBrowserToast.measured({ revision: cfg.revision, width: 0, height: 0, tooltipReserve: false });
+    return;
+  }
+  const width = 340;
+  const height = 64 * cfg.items.length;
+  window.kimiBrowserToast.measured({ revision: cfg.revision, width, height, tooltipReserve: false });
+});
+window.kimiBrowserToast.ready();
+</script></body></html>`;
+
 async function extractSeeThroughCss(): Promise<string> {
   const stylePath = fileURLToPath(new URL('../../../src/renderer/style.css', import.meta.url));
   const fullCss = await readFile(stylePath, 'utf8');
@@ -76,7 +92,8 @@ async function extractSeeThroughCss(): Promise<string> {
 
 function startTestServer(hostCss: string, hostBundlePath: string): Promise<HttpEndpoint> {
   return startHttpFixture((req, res) => {
-    const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
+    const requestUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
+    const pathname = requestUrl.pathname;
     if (pathname === '/favicon.ico') {
       res.writeHead(204);
       res.end();
@@ -97,7 +114,7 @@ function startTestServer(hostCss: string, hostBundlePath: string): Promise<HttpE
     }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     if (pathname === '/browser-overlay.html') {
-      res.end(OVERLAY_HTML);
+      res.end(requestUrl.searchParams.get('surface') === 'toast' ? TOAST_HTML : OVERLAY_HTML);
       return;
     }
     if (pathname === '/browser-control.html') {
@@ -153,6 +170,11 @@ async function buildStackBundles(outDir: string): Promise<void> {
     {
       name: 'browser-overlay-preload',
       file: fileURLToPath(new URL('../fixtures/window-view-stack-e2e-overlay-preload.ts', import.meta.url)),
+      preload: true,
+    },
+    {
+      name: 'browser-toast-preload',
+      file: fileURLToPath(new URL('../../../src/main/browser/browser-toast-preload.ts', import.meta.url)),
       preload: true,
     },
     {
@@ -232,6 +254,7 @@ describe('WebContentsView full-pipeline Cartesian-product stacking E2E on stock 
 
         expect(report.ok).toBe(true);
         expect(report.overlayRemoveCountAfterDestroy).toBe(1);
+        expect(report.toastRemoveCountAfterDestroy).toBe(1);
         expect(report.counts.totalCells).toBe(2640);
         expect(report.counts.byWindowEnv).toEqual({
           'normal-zoom-100': 660,
@@ -274,10 +297,12 @@ describe('WebContentsView full-pipeline Cartesian-product stacking E2E on stock 
           'full-window-global-confirm-dialog': 240,
         });
         expect(report.counts.submenuCollapseReopenChecks).toBe(96);
-        expect(report.counts.seeThroughMaskEscapeChecks).toBe(312);
+        expect(report.counts.seeThroughMaskEscapeChecks).toBe(288);
         expect(report.counts.externalMenuNonOcclusionChecks).toBe(144);
         expect(report.counts.tooltipFocusPreservationChecks).toBe(48);
         expect(report.counts.toastFocusPreservationChecks).toBe(24);
+        expect(report.counts.toastNativePagePassthroughChecks).toBe(16);
+        expect(report.counts.toastActionRoundTrips).toBe(12);
         expect(report.counts.actionRoundTrips).toBe(96);
         expect(report.counts.preserveFocusChecks).toBe(240);
         expect(report.counts.flippedPlacements).toBe(240);

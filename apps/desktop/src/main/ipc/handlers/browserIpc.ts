@@ -41,6 +41,11 @@ import {
   asBrowserOverlayHostConfirmResult,
 } from '../../../shared/browser-overlay';
 import {
+  asBrowserToastEvent,
+  asBrowserToastMeasured,
+  asBrowserToastSync,
+} from '../../../shared/browser-toast';
+import {
   browserGoBack,
   browserGoForward,
   browserFind,
@@ -107,6 +112,13 @@ import {
   openBrowserOverlayDialog,
   showBrowserOverlayRendered,
 } from '../../browser/browser-overlay';
+import {
+  forwardBrowserToastEvent,
+  isBrowserToastSender,
+  markBrowserToastReady,
+  showBrowserToastMeasured,
+  syncBrowserToast,
+} from '../../browser/browser-toast';
 import { handleBrowserUiResponse } from '../../browser/browser-automation';
 import { browserValidators as receiptValidators } from '../../../shared/browser-receipt';
 import { copyBrowserReceipts, deleteBrowserReceipts, readBrowserReceipt } from '../../browser/browser-receipts';
@@ -609,5 +621,23 @@ export function registerBrowserIpc(): void {
     if (!isMainRendererSender(event.sender)) return;
     const result = asBrowserOverlayHostConfirmResult(payload);
     if (result !== null) resolveBrowserOverlayHostConfirm(result);
+  });
+  ipcMain.on(IPC.browserToastSync, (event, payload: unknown) => {
+    if (!isMainRendererSender(event.sender)) return;
+    const sync = asBrowserToastSync(payload);
+    if (sync !== null) syncBrowserToast(sync);
+  });
+  ipcMain.on(IPC.browserToastReady, (event) => {
+    if (isBrowserToastSender(event.sender)) markBrowserToastReady(event.sender);
+  });
+  ipcMain.on(IPC.browserToastMeasured, (event, payload: unknown) => {
+    if (!isBrowserToastSender(event.sender)) return;
+    const measured = asBrowserToastMeasured(payload);
+    if (measured !== null) showBrowserToastMeasured(event.sender, measured);
+  });
+  ipcMain.on(IPC.browserToastEvent, (event, payload: unknown) => {
+    if (!isBrowserToastSender(event.sender)) return;
+    const toastEvent = asBrowserToastEvent(payload);
+    if (toastEvent !== null) forwardBrowserToastEvent(event.sender, toastEvent);
   });
 }

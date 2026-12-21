@@ -1,4 +1,5 @@
 vi.mock('../../../src/main/browser/browser-overlay', () => ({ attachBrowserOverlayWindow: vi.fn() }));
+vi.mock('../../../src/main/browser/browser-toast', () => ({ attachBrowserToastWindow: vi.fn() }));
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 
 import {
@@ -90,6 +91,7 @@ const mocks = vi.hoisted(() => ({
   isLinuxNativeTitleBar: vi.fn(() => false),
   attachBrowserWindow: vi.fn(),
   attachBrowserOverlayWindow: vi.fn(),
+  attachBrowserToastWindow: vi.fn(),
   logInfo: vi.fn(),
   logStartup: vi.fn(),
   startupListeners: [] as Array<(entry: { step: string }) => void>,
@@ -287,6 +289,9 @@ vi.mock('../../../src/main/browser/browser-view', () => ({
 vi.mock('../../../src/main/shell/terminal-menu-focus', () => ({ setTerminalMenuFocus: vi.fn(), getTerminalMenuFocus: vi.fn(() => false) }));
 vi.mock('../../../src/main/browser/browser-overlay', () => ({
   attachBrowserOverlayWindow: mocks.attachBrowserOverlayWindow,
+}));
+vi.mock('../../../src/main/browser/browser-toast', () => ({
+  attachBrowserToastWindow: mocks.attachBrowserToastWindow,
 }));
 
 describe('isAppRendererUrl', () => {

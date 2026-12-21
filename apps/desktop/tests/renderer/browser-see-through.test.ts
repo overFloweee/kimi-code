@@ -462,8 +462,8 @@ it('downgrades an inactive tab from focus-capturing modal occlusion to focus-pre
   second.app.unmount();
 });
 
-it('raises the host renderer with focus preservation for top-right warning toasts without suppressing tooltips', async () => {
-  const { app, props, bridge, holeAtRaise, release } = mountTab();
+it('keeps the host renderer lowered when non-modal toasts open so browser pages retain native pointer and wheel interaction', async () => {
+  const { app, props, bridge } = mountTab();
   await settle();
   const scope = effectScope();
   scope.run(() => {
@@ -475,7 +475,6 @@ it('raises the host renderer with focus preservation for top-right warning toast
       props.floatingOccluded = isBrowserHostFloatingOccluded({
         inAppMenuOpen: inAppMenuOpen.value,
         inAppTooltipOpen: inAppTooltipOpen.value,
-        inAppToastOpen: inAppToastOpen.value,
       });
     });
   });
@@ -484,27 +483,15 @@ it('raises the host renderer with focus preservation for top-right warning toast
 
   const closeWarningToast = registerToastSurface();
   await settle();
+  expect(inAppToastOpen.value).toBe(true);
   expect(props.occluded).toBe(false);
-  expect(props.floatingOccluded).toBe(true);
-  expect(bridge.browserSetOccluded).toHaveBeenCalledExactlyOnceWith('browser-1', true, true);
-  expect(holeAtRaise).toEqual([VIEWPORT_HOLE]);
-
-  const closeDismissTooltip = registerTooltipSurface();
-  await settle();
-  expect(props.floatingOccluded).toBe(true);
-  expect(bridge.browserSetOccluded).toHaveBeenCalledExactlyOnceWith('browser-1', true, true);
-
-  closeDismissTooltip();
-  await settle();
-  expect(props.floatingOccluded).toBe(true);
-  expect(bridge.browserSetOccluded).toHaveBeenCalledExactlyOnceWith('browser-1', true, true);
+  expect(props.floatingOccluded).toBe(false);
+  expect(bridge.browserSetOccluded).not.toHaveBeenCalled();
 
   closeWarningToast();
   await settle();
-  expect(props.floatingOccluded).toBe(false);
-  expect(bridge.browserSetOccluded).toHaveBeenLastCalledWith('browser-1', false);
-  release();
-  await settle();
+  expect(inAppToastOpen.value).toBe(false);
+  expect(bridge.browserSetOccluded).not.toHaveBeenCalled();
   scope.stop();
   app.unmount();
 });

@@ -96,6 +96,12 @@ import {
   type BrowserUiRequest,
   type BrowserUiResponse,
 } from '../../../shared/browser-automation-ui';
+import {
+  asBrowserToastEvent,
+  asBrowserToastSync,
+  type BrowserToastEvent,
+  type BrowserToastSync,
+} from '../../../shared/browser-toast';
 
 export type BrowserBridge = BrowserDataBridgeMethods & BrowserSiteBridgeMethods & {
   browserOverlaySupported: boolean;
@@ -172,6 +178,8 @@ export type BrowserBridge = BrowserDataBridgeMethods & BrowserSiteBridgeMethods 
   onBrowserOverlayDialogClosed: (cb: (payload: BrowserOverlayDialogClosed) => void) => () => void;
   onBrowserOverlayHostConfirm: (cb: (payload: BrowserOverlayHostConfirm) => void) => () => void;
   browserOverlayResolveHostConfirm: (payload: BrowserOverlayHostConfirmResult) => void;
+  browserToastSync: (payload: BrowserToastSync) => void;
+  onBrowserToastEvent: (cb: (payload: BrowserToastEvent) => void) => () => void;
 };
 
 export const browserBridge: BrowserBridge = {
@@ -599,5 +607,19 @@ export const browserBridge: BrowserBridge = {
     if (asBrowserOverlayHostConfirmResult(payload) !== null) {
       ipcRenderer.send('kimi:browser-overlay-host-confirm-result', payload);
     }
+  },
+  browserToastSync: (payload) => {
+    const sanitized = asBrowserToastSync(payload);
+    if (sanitized !== null) {
+      ipcRenderer.send('kimi:browser-toast-sync', sanitized);
+    }
+  },
+  onBrowserToastEvent: (cb) => {
+    const listener = (_event: unknown, payload: unknown) => {
+      const parsed = asBrowserToastEvent(payload);
+      if (parsed !== null) cb(parsed);
+    };
+    ipcRenderer.on('kimi:browser-toast-event', listener);
+    return () => ipcRenderer.removeListener('kimi:browser-toast-event', listener);
   },
 };

@@ -8,7 +8,7 @@ import { FontPreviewBrandKey } from '@moonshot-ai/app-components';
 import i18n from './i18n';
 import { initClientApi, setKimiClientDeps, setSessionLifecycleHandlers, startKimiClient } from '@moonshot-ai/app-client/client';
 import { createKimiToast } from '@moonshot-ai/app-client/client';
-import { AppToasts } from '@moonshot-ai/app-components';
+import DesktopAppToasts from './components/DesktopAppToasts.vue';
 import { clientPinia } from '@moonshot-ai/app-client/stores';
 import { initVibrancy } from './composables/useVibrancy';
 import { useFontPrefs } from '@moonshot-ai/app-core/composables';
@@ -107,7 +107,7 @@ const kimiI18n: KimiI18nApi = {
 app.provide(KimiI18nKey, kimiI18n);
 app.provide(IconResolverKey, (name) => getIcon(name as IconName)?.component);
 app.provide(FontPreviewBrandKey, BrandLogo);
-app.use(createKimiToast(AppToasts));
+app.use(createKimiToast(DesktopAppToasts));
 
 if (isMacosDesktop) {
   document.documentElement.classList.add('macos-desktop');

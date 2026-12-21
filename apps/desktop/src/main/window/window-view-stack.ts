@@ -48,6 +48,7 @@ export class WindowViewStack {
   private readonly pageViews: View[] = [];
   private controlView: View | null = null;
   private controlTarget: WebContents | null = null;
+  private toastViews: View[] = [];
   private overlayView: View | null = null;
   private occluded = false;
 
@@ -110,6 +111,22 @@ export class WindowViewStack {
     this.removeFromContentView(view);
   }
 
+  setToastViews(views: readonly View[]): void {
+    const nextSet = new Set(views);
+    for (const previous of this.toastViews) {
+      if (!nextSet.has(previous)) this.removeFromContentView(previous);
+    }
+    this.toastViews = [...nextSet];
+    this.sync();
+  }
+
+  removeToastView(view: View): void {
+    const index = this.toastViews.indexOf(view);
+    if (index !== -1) this.toastViews.splice(index, 1);
+    this.removeFromContentView(view);
+    this.sync();
+  }
+
   setOverlayView(view: View | null): void {
     if (this.overlayView !== null && this.overlayView !== view) {
       this.removeFromContentView(this.overlayView);
@@ -140,7 +157,11 @@ export class WindowViewStack {
     if (focused === null || this.host.isDestroyed()) return false;
     if (this.host.webContents !== undefined && focused === this.host.webContents) return false;
     return this.host.contentView.children.some(
-      (child) => !this.isHostChild(child) && contentsOf(child) === focused && child.getVisible(),
+      (child) =>
+        !this.isHostChild(child) &&
+        !this.toastViews.includes(child) &&
+        contentsOf(child) === focused &&
+        child.getVisible(),
     );
   }
 
@@ -149,6 +170,7 @@ export class WindowViewStack {
     if (this.hostView !== null) managed.add(this.hostView);
     for (const page of this.pageViews) managed.add(page);
     if (this.controlView !== null) managed.add(this.controlView);
+    for (const toast of this.toastViews) managed.add(toast);
     if (this.overlayView !== null) managed.add(this.overlayView);
 
     const unmanagedHosts: View[] = [];
@@ -164,11 +186,12 @@ export class WindowViewStack {
     const hosts = this.hostView !== null ? [this.hostView] : unmanagedHosts;
     const pages = [...this.pageViews, ...unmanagedTargetPages];
     const controls = this.controlView !== null ? [this.controlView] : [];
+    const toasts = [...this.toastViews];
     const overlays = [...unmanagedOverlays, ...(this.overlayView !== null ? [this.overlayView] : [])];
 
     return this.occluded
-      ? [...pages, ...controls, ...hosts, ...overlays]
-      : [...hosts, ...pages, ...controls, ...overlays];
+      ? [...pages, ...controls, ...hosts, ...toasts, ...overlays]
+      : [...hosts, ...pages, ...controls, ...toasts, ...overlays];
   }
 
   sync(): void {

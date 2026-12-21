@@ -320,14 +320,14 @@ beforeEach(() => {
 describe('WindowViewStack', () => {
   it.each([
     {
-      name: 'normal unoccluded order: host < pages < control < overlay',
+      name: 'normal unoccluded order: host < pages < control < toasts < overlay',
       occluded: false,
-      expected: ['host', 'pageA', 'pageB', 'control', 'overlay'],
+      expected: ['host', 'pageA', 'pageB', 'control', 'toastTopRight', 'toastBottomCenter', 'overlay'],
     },
     {
-      name: 'dialog-occluded order: pages < control < host < overlay',
+      name: 'dialog-occluded order: pages < control < host < toasts < overlay',
       occluded: true,
-      expected: ['pageA', 'pageB', 'control', 'host', 'overlay'],
+      expected: ['pageA', 'pageB', 'control', 'host', 'toastTopRight', 'toastBottomCenter', 'overlay'],
     },
   ])('orders registered slots into $name regardless of registration order', ({ occluded, expected }) => {
     const host = new mocks.FakeBaseWindow();
@@ -336,10 +336,13 @@ describe('WindowViewStack', () => {
       pageA: new mocks.FakeWebContentsView(),
       pageB: new mocks.FakeWebContentsView(),
       control: new mocks.FakeWebContentsView(),
+      toastTopRight: new mocks.FakeWebContentsView(),
+      toastBottomCenter: new mocks.FakeWebContentsView(),
       overlay: new mocks.FakeWebContentsView(),
     };
     const stack = new WindowViewStack(host as never);
     stack.setOverlayView(views.overlay as never);
+    stack.setToastViews([views.toastTopRight as never, views.toastBottomCenter as never]);
     stack.setControlView(views.control as never);
     stack.setHostView(views.host as never);
     stack.attachPage(views.pageB as never);
@@ -394,6 +397,11 @@ describe('WindowViewStack', () => {
     expect(stack.ownsVisibleChildFocus(null)).toBe(false);
     expect(stack.ownsVisibleChildFocus(host.webContents as never)).toBe(false);
     expect(stack.ownsVisibleChildFocus(page.webContents as never)).toBe(true);
+
+    const toast = new mocks.FakeWebContentsView();
+    toast.setVisible(true);
+    stack.setToastViews([toast as never]);
+    expect(stack.ownsVisibleChildFocus(toast.webContents as never)).toBe(false);
 
     page.setVisible(false);
     expect(stack.ownsVisibleChildFocus(page.webContents as never)).toBe(false);

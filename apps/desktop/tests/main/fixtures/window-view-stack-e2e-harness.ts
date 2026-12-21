@@ -10,9 +10,11 @@ import type { BrowserState } from '../../../src/shared/browser';
 import type { BrowserAnnotationDetails } from '../../../src/shared/browser-annotation-details';
 import type { BrowserControlConfig, BrowserControlSurface } from '../../../src/shared/browser-control';
 import type { BrowserOverlayShown } from '../../../src/shared/browser-overlay';
+import type { BrowserToastEvent, BrowserToastMeasured } from '../../../src/shared/browser-toast';
 import { attachBrowserAnnotationWindow } from '../../../src/main/browser/browser-annotations';
 import { setBrowserControls } from '../../../src/main/browser/browser-control';
 import { attachBrowserOverlayWindow, destroyBrowserOverlay } from '../../../src/main/browser/browser-overlay';
+import { attachBrowserToastWindow, destroyBrowserToast } from '../../../src/main/browser/browser-toast';
 import {
   attachBrowserWindow,
   destroyBrowserView,
@@ -83,6 +85,15 @@ function rectCenter(rect: Rectangle): { x: number; y: number } {
   };
 }
 
+function intersectRects(a: Rectangle, b: Rectangle): Rectangle | null {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const right = Math.min(a.x + a.width, b.x + b.width);
+  const bottom = Math.min(a.y + a.height, b.y + b.height);
+  if (right <= x || bottom <= y) return null;
+  return { x, y, width: right - x, height: bottom - y };
+}
+
 function cssRectToDip(rect: Rectangle, zoom: number): Rectangle {
   const x = Math.round(rect.x * zoom);
   const y = Math.round(rect.y * zoom);
@@ -99,6 +110,7 @@ function cssRectToDip(rect: Rectangle, zoom: number): Rectangle {
 function classifyView(win: MainWindow, view: WebContentsView): string {
   if (view === win.hostView) return 'host';
   const url = !view.webContents.isDestroyed() ? view.webContents.getURL() : '';
+  if (url.includes('surface=toast')) return 'toast';
   if (url.includes('/browser-overlay.html')) return 'overlay';
   if (url.includes('/browser-control.html')) return 'control';
   if (url.includes('/page-fg')) return 'page:tab-fg';
@@ -395,6 +407,9 @@ async function run(): Promise<void> {
   ipcMain.on('kimi:browser-overlay-hidden', (_event, payload: unknown) => {
     signals.emit('overlay-hidden', payload);
   });
+  ipcMain.on('kimi:browser-toast-measured', (_event, payload: BrowserToastMeasured) => {
+    signals.emit('toast-measured', payload);
+  });
 
   const win = createMainWindow(
     {
@@ -419,24 +434,33 @@ async function run(): Promise<void> {
   focusMainRendererOnWindowFocus(win, isBrowserOcclusionCapturingFocus);
   attachBrowserWindow(win);
   attachBrowserAnnotationWindow(win);
+  attachBrowserToastWindow(win);
   attachBrowserOverlayWindow(win);
 
   const overlayReadyPromise = new Promise<void>((resolve) => {
     ipcMain.once('kimi:browser-overlay-ready', () => resolve());
   });
+  const toastReadyPromise = new Promise<void>((resolve) => {
+    ipcMain.once('kimi:browser-toast-ready', () => resolve());
+  });
   await Promise.all([
     win.loadURL(`${serverOrigin}host.html`),
     overlayReadyPromise,
+    toastReadyPromise,
   ]);
 
   const initialChildren = win.contentView.children as WebContentsView[];
   const overlayView = initialChildren.find((child) => classifyView(win, child) === 'overlay');
+  const toastView = initialChildren.find((child) => classifyView(win, child) === 'toast');
   assert.ok(overlayView, 'Expected native browser overlay WebContentsView to be mounted');
+  assert.ok(toastView, 'Expected surface-scoped browser toast WebContentsView to be mounted');
 
   let overlayRemoveCount = 0;
+  let toastRemoveCount = 0;
   const originalRemoveChildView = win.contentView.removeChildView.bind(win.contentView);
   win.contentView.removeChildView = (child) => {
     if (child === overlayView) overlayRemoveCount += 1;
+    if (child === toastView) toastRemoveCount += 1;
     originalRemoveChildView(child);
   };
 
@@ -447,10 +471,19 @@ async function run(): Promise<void> {
     originalOverlayFocus();
   };
 
+  let toastFocusCalls = 0;
+  const originalToastFocus = toastView.webContents.focus.bind(toastView.webContents);
+  toastView.webContents.focus = () => {
+    toastFocusCalls += 1;
+    originalToastFocus();
+  };
+
   const hostEval = <T = unknown>(code: string): Promise<T> =>
     win.webContents.executeJavaScript(code, true) as Promise<T>;
   const overlayEval = <T = unknown>(code: string): Promise<T> =>
     overlayView.webContents.executeJavaScript(code, true) as Promise<T>;
+  const toastEval = <T = unknown>(code: string): Promise<T> =>
+    toastView.webContents.executeJavaScript(code, true) as Promise<T>;
 
   const counts = {
     totalCells: 0,
@@ -464,6 +497,8 @@ async function run(): Promise<void> {
     externalMenuNonOcclusionChecks: 0,
     tooltipFocusPreservationChecks: 0,
     toastFocusPreservationChecks: 0,
+    toastNativePagePassthroughChecks: 0,
+    toastActionRoundTrips: 0,
     actionRoundTrips: 0,
     preserveFocusChecks: 0,
     flippedPlacements: 0,
@@ -857,7 +892,11 @@ async function run(): Promise<void> {
     for (const pageMode of PAGE_MODES) {
       const sessionId = `sess-${windowEnv}-${pageMode}`;
       await closeActiveOverlayToNone();
+      const waitCleanToast = toastView.getVisible()
+        ? waitForSignal<BrowserToastMeasured>('toast-measured', (m) => m.width === 0)
+        : Promise.resolve(null);
       await hostEval(`window.__hostHarness.applyHostSurface('host-clean')`);
+      await waitCleanToast;
       await hostEval(`window.__hostHarness.bindBrowserViewport(null, null, undefined)`);
 
       const waitClearedControl = latestControlSurface !== null
@@ -957,10 +996,18 @@ async function run(): Promise<void> {
 
         for (const hostSurface of HOST_SURFACES) {
           await closeActiveOverlayToNone();
+          const expectsToastSurface = hostSurface === 'host-top-right-warning-toast';
+          const waitToastTransition = expectsToastSurface
+            ? waitForSignal<BrowserToastMeasured>('toast-measured', (m) => m.width > 0)
+            : toastView.getVisible()
+              ? waitForSignal<BrowserToastMeasured>('toast-measured', (m) => m.width === 0)
+              : Promise.resolve(null);
           let hostSnapshot = await hostEval<HostInspectorSnapshot>(
             `window.__hostHarness.applyHostSurface(${JSON.stringify(hostSurface)})`,
           );
-          const expectsOccluded = hostSurface !== 'host-clean';
+          await waitToastTransition;
+          const expectsOccluded =
+            hostSurface !== 'host-clean' && hostSurface !== 'host-top-right-warning-toast';
           const expectsFocusCapture =
             hostSurface === 'host-modal-dialog' || hostSurface === 'host-modal-with-nested-flyout';
           const setupTag = `[env=${windowEnv} | page=${pageMode} | ctrl=${controlState} | host=${hostSurface}]`;
@@ -995,8 +1042,13 @@ async function run(): Promise<void> {
             assert.equal(hostSnapshot.inAppTooltipOpen, false, `${setupTag} toast must not raise inAppTooltipOpen`);
             assert.equal(hostSnapshot.inAppMenuOpen, false, `${setupTag} toast must not raise inAppMenuOpen`);
             assert.equal(hostSnapshot.anyMenuOpen, false, `${setupTag} toast must not raise anyMenuOpen`);
-            assert.equal(hostSnapshot.sentPreserveFocus, true, `${setupTag} toast must request preserveFocus`);
+            assert.equal(hostSnapshot.sentOccluded, false, `${setupTag} surface-scoped toast must not raise full-window hostView`);
+            assert.equal(isBrowserOccluded(), false, `${setupTag} surface-scoped toast must leave browser unoccluded`);
+            assert.equal(toastView.getVisible(), true, `${setupTag} toastView must be visible when warning toast is active`);
+            assert.equal(toastFocusCalls, 0, `${setupTag} passive toastView must never steal WebContents focus`);
             counts.toastFocusPreservationChecks += 1;
+          } else {
+            assert.equal(toastView.getVisible(), false, `${setupTag} toastView must be hidden when no toast is active`);
           }
 
           if (pageMode !== 'parked-unseen') {
@@ -1052,9 +1104,10 @@ async function run(): Promise<void> {
               `${setupTag} closing 2nd-level submenu prematurely lowered hostView in main process`,
             );
             const rolesMid = (win.contentView.children as WebContentsView[]).map((c) => classifyView(win, c));
+            const midToastIdx = rolesMid.indexOf('toast');
             assert.equal(
               rolesMid.indexOf('host'),
-              rolesMid.indexOf('overlay') - 1,
+              (midToastIdx !== -1 ? midToastIdx : rolesMid.indexOf('overlay')) - 1,
               `${setupTag} hostView dropped below page/control when 2nd-level submenu closed`,
             );
             hostSnapshot = transition.afterReopen;
@@ -1102,6 +1155,7 @@ async function run(): Promise<void> {
             );
 
             const hostIdx = roles.indexOf('host');
+            const toastIdx = roles.indexOf('toast');
             const overlayIdx = roles.indexOf('overlay');
             const controlIdx = roles.indexOf('control');
             const pageIndices = roles
@@ -1109,22 +1163,27 @@ async function run(): Promise<void> {
               .filter((idx) => idx !== -1);
 
             assert.ok(hostIdx >= 0, `${contextTag} hostView missing`);
+            assert.equal(
+              toastIdx,
+              overlayIdx - 1,
+              `${contextTag} toastView must sit immediately below overlayView, got [${roles.join(', ')}]`,
+            );
             if (!expectsOccluded) {
               assert.equal(hostIdx, 0, `${contextTag} hostView must be at index 0 when unoccluded, got [${roles.join(', ')}]`);
               for (const pIdx of pageIndices) {
-                assert.ok(pIdx > hostIdx && pIdx < overlayIdx, `${contextTag} page index out of bounds in [${roles.join(', ')}]`);
+                assert.ok(pIdx > hostIdx && pIdx < toastIdx, `${contextTag} page index out of bounds in [${roles.join(', ')}]`);
                 if (controlIdx !== -1) {
                   assert.ok(pIdx < controlIdx, `${contextTag} page must stay below controlView in [${roles.join(', ')}]`);
                 }
               }
               if (controlIdx !== -1) {
-                assert.ok(controlIdx > hostIdx && controlIdx < overlayIdx, `${contextTag} controlView must sit between host/pages and overlay in [${roles.join(', ')}]`);
+                assert.ok(controlIdx > hostIdx && controlIdx < toastIdx, `${contextTag} controlView must sit between host/pages and toastView in [${roles.join(', ')}]`);
               }
             } else {
               assert.equal(
                 hostIdx,
-                overlayIdx - 1,
-                `${contextTag} hostView must sit immediately below overlayView when host menu/submenu/modal is open, got [${roles.join(', ')}]`,
+                toastIdx - 1,
+                `${contextTag} hostView must sit immediately below toastView/overlayView when host menu/submenu/modal is open, got [${roles.join(', ')}]`,
               );
               for (const pIdx of pageIndices) {
                 assert.ok(pIdx < hostIdx, `${contextTag} page must stay below occluded hostView in [${roles.join(', ')}]`);
@@ -1241,6 +1300,70 @@ async function run(): Promise<void> {
               }
             }
 
+            if (expectsToastSurface) {
+              const tb: Rectangle = toastView.getBounds();
+              assert.ok(
+                tb.width > 0 && tb.width <= Math.ceil(380 * activeZoom) && tb.height > 0 && tb.height <= Math.ceil(120 * activeZoom),
+                `${contextTag} toastView bounds must tightly wrap top-right toast card, got ${JSON.stringify(tb)}`,
+              );
+              const toastCenter = rectCenter(tb);
+              const coveredByOverlay: boolean =
+                overlayView.getVisible() && containsPoint(overlayView.getBounds(), toastCenter.x, toastCenter.y);
+              const expectedToastWinner: string = coveredByOverlay ? 'overlay' : 'toast';
+              assert.equal(
+                resolveCompositeInteractiveTopAt(win, hostSnapshot, toastCenter.x, toastCenter.y, activeZoom),
+                expectedToastWinner,
+                `${contextTag} toastView must win interactive hit-test at its center unless covered by topmost overlayView`,
+              );
+              assert.equal(
+                resolveCompositeVisualPixelOwnerAt(win, hostSnapshot, toastCenter.x, toastCenter.y, activeZoom),
+                expectedToastWinner,
+                `${contextTag} toastView must own visual pixels at its center unless covered by topmost overlayView`,
+              );
+              if (fgPageView !== null) {
+                const overlap = intersectRects(tb, fgPageView.getBounds());
+                if (pageMode === 'single-desktop-page') {
+                  assert.ok(
+                    overlap !== null && overlap.width >= 40 && overlap.height >= 40,
+                    `${contextTag} top-right toastView ${JSON.stringify(tb)} must overlap desktop pageView ${JSON.stringify(fgPageView.getBounds())}`,
+                  );
+                }
+                if (overlap !== null) {
+                  const overlapPt = rectCenter(overlap);
+                  const overlapCoveredByOverlay: boolean =
+                    overlayView.getVisible() && containsPoint(overlayView.getBounds(), overlapPt.x, overlapPt.y);
+                  assert.equal(
+                    resolveCompositeInteractiveTopAt(win, hostSnapshot, overlapPt.x, overlapPt.y, activeZoom),
+                    overlapCoveredByOverlay ? 'overlay' : 'toast',
+                    `${contextTag} toastView must sit above pageView and controlView inside their overlap`,
+                  );
+                }
+                if (menuSurface === 'none') {
+                  const pageCenter = rectCenter(fgPageView.getBounds());
+                  assert.equal(
+                    containsPoint(tb, pageCenter.x, pageCenter.y),
+                    false,
+                    `${contextTag} surface-scoped toastView must not cover the center of pageView`,
+                  );
+                  const expectedPageOwner = expectsVisibleControl ? 'control' : 'page:tab-fg';
+                  assert.equal(
+                    resolveCompositeInteractiveTopAt(win, hostSnapshot, pageCenter.x, pageCenter.y, activeZoom),
+                    expectedPageOwner,
+                    `${contextTag} persistent warning toast must leave uncovered pageView natively interactive`,
+                  );
+                  counts.toastNativePagePassthroughChecks += 1;
+                }
+              }
+              if (controlState === 'control-running' && menuSurface === 'none') {
+                const nextToastEvents = (await hostEval<number>(`window.__toastEvents.length`)) + 1;
+                const deliveredPromise = hostEval<BrowserToastEvent>(`window.__waitToastEvent(${nextToastEvents})`);
+                await toastEval(`window.kimiBrowserToast.emitEvent({ type: 'action', key: 'n1', actionIndex: 0 })`);
+                const delivered = await deliveredPromise;
+                assert.equal(delivered.type, 'action', `${contextTag} toast action event did not reach host renderer`);
+                counts.toastActionRoundTrips += 1;
+              }
+            }
+
             if (menuSurface === 'none') {
               assert.equal(overlayView.getVisible(), false, `${contextTag} overlayView must be hidden when menu=none`);
               if (fgPageView !== null && hostSurface === 'host-clean') {
@@ -1273,6 +1396,11 @@ async function run(): Promise<void> {
               0,
               `${contextTag} overlayView was detached via removeChildView (${overlayRemoveCount} times)`,
             );
+            assert.equal(
+              toastRemoveCount,
+              0,
+              `${contextTag} toastView was detached via removeChildView (${toastRemoveCount} times)`,
+            );
 
             counts.totalCells += 1;
             counts.byWindowEnv[windowEnv] = (counts.byWindowEnv[windowEnv] ?? 0) + 1;
@@ -1287,8 +1415,13 @@ async function run(): Promise<void> {
   }
 
   await closeActiveOverlayToNone();
+  const waitFinalToast = toastView.getVisible()
+    ? waitForSignal<BrowserToastMeasured>('toast-measured', (m) => m.width === 0)
+    : Promise.resolve(null);
   await hostEval(`window.__hostHarness.applyHostSurface('host-clean')`);
+  await waitFinalToast;
   setBrowserControls(null);
+  destroyBrowserToast();
   destroyBrowserOverlay();
   destroyBrowserView();
   win.destroy();
@@ -1299,6 +1432,7 @@ async function run(): Promise<void> {
       ok: true,
       harnessElapsedMs,
       overlayRemoveCountAfterDestroy: overlayRemoveCount,
+      toastRemoveCountAfterDestroy: toastRemoveCount,
       counts,
     }),
   );

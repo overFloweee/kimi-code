@@ -27,6 +27,7 @@ import {
 import { hasBrowserSeeThrough, setBrowserSeeThrough } from '../../../src/renderer/lib/browserSeeThrough';
 import { browserDeviceViewBounds, type BrowserDeviceState } from '../../../src/shared/browser-device';
 import type { BrowserOverlayAction, BrowserOverlayDialogAction } from '../../../src/shared/browser-overlay';
+import type { BrowserToastEvent, BrowserToastSync } from '../../../src/shared/browser-toast';
 
 interface DomRectLike {
   x: number;
@@ -72,6 +73,8 @@ interface DomDocument {
 
 interface HostBridge {
   browserSetOccluded: (browserId: string, occluded: boolean, preserveFocus?: boolean) => Promise<void>;
+  browserToastSync: (payload: BrowserToastSync) => void;
+  onBrowserToastEvent: (cb: (payload: BrowserToastEvent) => void) => () => void;
   onBrowserOverlayAction: (cb: (payload: BrowserOverlayAction) => void) => () => void;
   onBrowserOverlayDialogAction: (cb: (payload: BrowserOverlayDialogAction) => void) => () => void;
 }
@@ -134,8 +137,10 @@ const g = globalThis as unknown as {
   kimiDesktop: HostBridge;
   __overlayActions: BrowserOverlayAction[];
   __overlayDialogActions: BrowserOverlayDialogAction[];
+  __toastEvents: BrowserToastEvent[];
   __waitOverlayAction: (targetCount: number) => Promise<BrowserOverlayAction>;
   __waitOverlayDialogAction: (targetCount: number) => Promise<BrowserOverlayDialogAction>;
+  __waitToastEvent: (targetCount: number) => Promise<BrowserToastEvent>;
   __hostHarness: {
     bindBrowserViewport: (
       browserId: string | null,
@@ -156,9 +161,31 @@ const doc = g.document;
 
 const overlayActionWaiters: Array<{ targetCount: number; resolve: (payload: BrowserOverlayAction) => void }> = [];
 const overlayDialogWaiters: Array<{ targetCount: number; resolve: (payload: BrowserOverlayDialogAction) => void }> = [];
+const toastEventWaiters: Array<{ targetCount: number; resolve: (payload: BrowserToastEvent) => void }> = [];
 
 g.__overlayActions = [];
 g.__overlayDialogActions = [];
+g.__toastEvents = [];
+
+g.__waitToastEvent = (targetCount: number): Promise<BrowserToastEvent> => {
+  if (g.__toastEvents.length >= targetCount) {
+    return Promise.resolve(g.__toastEvents.at(-1)!);
+  }
+  return new Promise((resolve) => {
+    toastEventWaiters.push({ targetCount, resolve });
+  });
+};
+
+g.kimiDesktop.onBrowserToastEvent((payload) => {
+  g.__toastEvents.push(payload);
+  const remaining: typeof toastEventWaiters = [];
+  for (const waiter of toastEventWaiters) {
+    if (g.__toastEvents.length >= waiter.targetCount) waiter.resolve(payload);
+    else remaining.push(waiter);
+  }
+  toastEventWaiters.length = 0;
+  toastEventWaiters.push(...remaining);
+});
 
 g.__waitOverlayAction = (targetCount: number): Promise<BrowserOverlayAction> => {
   if (g.__overlayActions.length >= targetCount) {
@@ -230,7 +257,6 @@ watchEffect(
     const floatingOccluded = isBrowserHostFloatingOccluded({
       inAppMenuOpen: inAppMenuOpen.value,
       inAppTooltipOpen: inAppTooltipOpen.value,
-      inAppToastOpen: inAppToastOpen.value,
     });
     const nextOccluded = modalOccluded || floatingOccluded;
     const nextPreserveFocus = !modalOccluded && floatingOccluded;
@@ -258,6 +284,7 @@ let currentParentRect: SurfaceBox | null = null;
 let currentSubmenuRect: SurfaceBox | null = null;
 let primaryTargetRole: string | null = null;
 let primaryTargetRect: SurfaceBox | null = null;
+let nativeToastOpen = false;
 
 function toBox(rect: DomRectLike): SurfaceBox {
   return {
@@ -291,6 +318,10 @@ function mountFloatingBox(role: string, box: SurfaceBox, zIndex: number): DomEle
 }
 
 function clearHostSurfaces(): void {
+  if (nativeToastOpen) {
+    nativeToastOpen = false;
+    g.kimiDesktop.browserToastSync({ groups: [] });
+  }
   trackedTooltipOpen.value = false;
   trackedOpen.value = false;
   trackedEl.value = null;
@@ -372,7 +403,6 @@ function inspectCurrentState(): HostInspectorSnapshot {
     globalFeedbackOpen: globalFeedbackOpen.value,
     inAppMenuOpen: inAppMenuOpen.value,
     inAppTooltipOpen: inAppTooltipOpen.value,
-    inAppToastOpen: inAppToastOpen.value,
   });
 
   let parentHit: HostHitProbe | null = null;
@@ -505,25 +535,25 @@ async function applyHostSurface(kind: HostSurfaceKind): Promise<HostInspectorSna
   }
 
   if (kind === 'host-top-right-warning-toast') {
-    const toastWidth = Math.min(280, Math.max(168, region.width - 16));
-    const toastBox: SurfaceBox = {
-      x: Math.max(12, region.x + region.width - toastWidth - 8),
-      y: Math.max(12, region.y - 20),
-      width: toastWidth,
-      height: 68,
-    };
-    parentSurfaceEl = mountFloatingBox('warning-toast', toastBox, 1150);
+    nativeToastOpen = true;
     parentSurfaceRelease = registerToastSurface();
-    currentParentRect = toBox(parentSurfaceEl.getBoundingClientRect());
-    primaryTargetRole = 'warning-toast';
-    const overlapLeft = Math.max(region.x + 6, currentParentRect.x + 6);
-    const overlapRight = Math.min(region.x + region.width - 6, currentParentRect.x + currentParentRect.width - 6);
-    primaryTargetRect = {
-      x: overlapLeft,
-      y: Math.max(region.y + 6, currentParentRect.y + 24),
-      width: Math.max(24, overlapRight - overlapLeft),
-      height: Math.max(24, currentParentRect.y + currentParentRect.height - Math.max(region.y + 6, currentParentRect.y + 24) - 4),
-    };
+    g.kimiDesktop.browserToastSync({
+      groups: [
+        {
+          position: 'top-right',
+          items: [
+            {
+              key: 'n1',
+              variant: 'warning',
+              title: 'Configuration warning (loopControl)',
+              duration: 0,
+              actions: [{ label: 'Details' }],
+            },
+          ],
+        },
+      ],
+      locale: 'en',
+    });
   } else if (kind === 'host-browser-ref-tooltip') {
     const tipBox: SurfaceBox = {
       x: Math.max(12, region.x - 144),
@@ -714,7 +744,6 @@ async function bindBrowserViewport(
   const floatingOccluded = isBrowserHostFloatingOccluded({
     inAppMenuOpen: inAppMenuOpen.value,
     inAppTooltipOpen: inAppTooltipOpen.value,
-    inAppToastOpen: inAppToastOpen.value,
   });
   const shouldOcclude = modalOccluded || floatingOccluded;
   const shouldPreserveFocus = !modalOccluded && floatingOccluded;

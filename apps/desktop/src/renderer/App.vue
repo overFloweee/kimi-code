@@ -80,7 +80,7 @@ import { stripSkillPrefix, skillCommandArgs } from '@moonshot-ai/app-core/lib';
 import { TOWER_STATUS_PROMPT, TOWER_TEARDOWN_PROMPT } from '@moonshot-ai/app-core/lib';
 import { useSessionMentions } from '@moonshot-ai/app-core/composables';
 import { sessionDisplayStatus, type SessionDisplayStatus } from '@moonshot-ai/app-core/lib';
-import { Icon, IconButton, inAppMenuOpen, inAppToastOpen, inAppTooltipOpen, StatusDot } from '@moonshot-ai/app-ui';
+import { Icon, IconButton, inAppMenuOpen, inAppTooltipOpen, StatusDot } from '@moonshot-ai/app-ui';
 import { isBrowserHostFloatingOccluded, isBrowserHostModalOccluded } from './lib/browserHostOcclusion';
 import { hasCustomTitleBar, hasDesktopBridge, isMacosDesktop, isWindowsDesktop } from '@moonshot-ai/app-core/lib';
 import CustomTitleBar from './components/window/CustomTitleBar.vue';
@@ -1695,7 +1695,6 @@ const browserFloatingOccluded = computed(() =>
   isBrowserHostFloatingOccluded({
     inAppMenuOpen: inAppMenuOpen.value,
     inAppTooltipOpen: inAppTooltipOpen.value,
-    inAppToastOpen: inAppToastOpen.value,
   }),
 );
 
