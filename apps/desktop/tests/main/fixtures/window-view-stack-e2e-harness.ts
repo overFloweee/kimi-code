@@ -333,6 +333,7 @@ const CONTROL_STATES = ['control-idle', 'control-running'] as const;
 
 const HOST_SURFACES: readonly HostSurfaceKind[] = [
   'host-clean',
+  'host-top-right-warning-toast',
   'host-browser-ref-tooltip',
   'host-hover-card-tooltip-bubble',
   'host-table-context-parent',
@@ -462,6 +463,7 @@ async function run(): Promise<void> {
     seeThroughMaskEscapeChecks: 0,
     externalMenuNonOcclusionChecks: 0,
     tooltipFocusPreservationChecks: 0,
+    toastFocusPreservationChecks: 0,
     actionRoundTrips: 0,
     preserveFocusChecks: 0,
     flippedPlacements: 0,
@@ -982,10 +984,19 @@ async function run(): Promise<void> {
           }
           if (hostSurface === 'host-browser-ref-tooltip' || hostSurface === 'host-hover-card-tooltip-bubble') {
             assert.equal(hostSnapshot.inAppTooltipOpen, true, `${setupTag} expected inAppTooltipOpen=true`);
+            assert.equal(hostSnapshot.inAppToastOpen, false, `${setupTag} tooltip must not raise inAppToastOpen`);
             assert.equal(hostSnapshot.inAppMenuOpen, false, `${setupTag} tooltip must not raise inAppMenuOpen`);
             assert.equal(hostSnapshot.anyMenuOpen, false, `${setupTag} tooltip must not raise anyMenuOpen`);
             assert.equal(hostSnapshot.sentPreserveFocus, true, `${setupTag} tooltip must request preserveFocus`);
             counts.tooltipFocusPreservationChecks += 1;
+          }
+          if (hostSurface === 'host-top-right-warning-toast') {
+            assert.equal(hostSnapshot.inAppToastOpen, true, `${setupTag} expected inAppToastOpen=true`);
+            assert.equal(hostSnapshot.inAppTooltipOpen, false, `${setupTag} toast must not raise inAppTooltipOpen`);
+            assert.equal(hostSnapshot.inAppMenuOpen, false, `${setupTag} toast must not raise inAppMenuOpen`);
+            assert.equal(hostSnapshot.anyMenuOpen, false, `${setupTag} toast must not raise anyMenuOpen`);
+            assert.equal(hostSnapshot.sentPreserveFocus, true, `${setupTag} toast must request preserveFocus`);
+            counts.toastFocusPreservationChecks += 1;
           }
 
           if (pageMode !== 'parked-unseen') {

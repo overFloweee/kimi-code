@@ -11,8 +11,11 @@ import {
 } from '@moonshot-ai/app-ui/menu-stack';
 import { openDialogCount, pushDialog, removeDialog } from '@moonshot-ai/app-ui/dialog-stack';
 import {
+  inAppToastOpen,
   inAppTooltipOpen,
+  openToastCount,
   openTooltipCount,
+  registerToastSurface,
   registerTooltipSurface,
   trackTooltipSurface,
 } from '@moonshot-ai/app-ui/tooltip-stack';
@@ -75,6 +78,7 @@ interface HostBridge {
 
 export type HostSurfaceKind =
   | 'host-clean'
+  | 'host-top-right-warning-toast'
   | 'host-browser-ref-tooltip'
   | 'host-hover-card-tooltip-bubble'
   | 'host-table-context-parent'
@@ -106,10 +110,12 @@ export interface HostInspectorSnapshot {
   openMenuCount: number;
   openInAppMenuCount: number;
   openTooltipCount: number;
+  openToastCount: number;
   openDialogCount: number;
   anyMenuOpen: boolean;
   inAppMenuOpen: boolean;
   inAppTooltipOpen: boolean;
+  inAppToastOpen: boolean;
   hasSeeThroughClass: boolean;
   appHasMaskImage: boolean;
   holeRect: SurfaceBox | null;
@@ -224,6 +230,7 @@ watchEffect(
     const floatingOccluded = isBrowserHostFloatingOccluded({
       inAppMenuOpen: inAppMenuOpen.value,
       inAppTooltipOpen: inAppTooltipOpen.value,
+      inAppToastOpen: inAppToastOpen.value,
     });
     const nextOccluded = modalOccluded || floatingOccluded;
     const nextPreserveFocus = !modalOccluded && floatingOccluded;
@@ -365,6 +372,7 @@ function inspectCurrentState(): HostInspectorSnapshot {
     globalFeedbackOpen: globalFeedbackOpen.value,
     inAppMenuOpen: inAppMenuOpen.value,
     inAppTooltipOpen: inAppTooltipOpen.value,
+    inAppToastOpen: inAppToastOpen.value,
   });
 
   let parentHit: HostHitProbe | null = null;
@@ -391,10 +399,12 @@ function inspectCurrentState(): HostInspectorSnapshot {
     openMenuCount: openMenuCount.value,
     openInAppMenuCount: openInAppMenuCount.value,
     openTooltipCount: openTooltipCount.value,
+    openToastCount: openToastCount.value,
     openDialogCount: openDialogCount.value,
     anyMenuOpen: anyMenuOpen.value,
     inAppMenuOpen: inAppMenuOpen.value,
     inAppTooltipOpen: inAppTooltipOpen.value,
+    inAppToastOpen: inAppToastOpen.value,
     hasSeeThroughClass: doc.documentElement.classList.contains('browser-see-through'),
     appHasMaskImage: Boolean(maskImage && maskImage !== 'none'),
     holeRect: currentHoleRect,
@@ -494,7 +504,27 @@ async function applyHostSurface(kind: HostSurfaceKind): Promise<HostInspectorSna
     return inspectCurrentState();
   }
 
-  if (kind === 'host-browser-ref-tooltip') {
+  if (kind === 'host-top-right-warning-toast') {
+    const toastWidth = Math.min(280, Math.max(168, region.width - 16));
+    const toastBox: SurfaceBox = {
+      x: Math.max(12, region.x + region.width - toastWidth - 8),
+      y: Math.max(12, region.y - 20),
+      width: toastWidth,
+      height: 68,
+    };
+    parentSurfaceEl = mountFloatingBox('warning-toast', toastBox, 1150);
+    parentSurfaceRelease = registerToastSurface();
+    currentParentRect = toBox(parentSurfaceEl.getBoundingClientRect());
+    primaryTargetRole = 'warning-toast';
+    const overlapLeft = Math.max(region.x + 6, currentParentRect.x + 6);
+    const overlapRight = Math.min(region.x + region.width - 6, currentParentRect.x + currentParentRect.width - 6);
+    primaryTargetRect = {
+      x: overlapLeft,
+      y: Math.max(region.y + 6, currentParentRect.y + 24),
+      width: Math.max(24, overlapRight - overlapLeft),
+      height: Math.max(24, currentParentRect.y + currentParentRect.height - Math.max(region.y + 6, currentParentRect.y + 24) - 4),
+    };
+  } else if (kind === 'host-browser-ref-tooltip') {
     const tipBox: SurfaceBox = {
       x: Math.max(12, region.x - 144),
       y: Math.max(20, region.y + 44),
@@ -684,6 +714,7 @@ async function bindBrowserViewport(
   const floatingOccluded = isBrowserHostFloatingOccluded({
     inAppMenuOpen: inAppMenuOpen.value,
     inAppTooltipOpen: inAppTooltipOpen.value,
+    inAppToastOpen: inAppToastOpen.value,
   });
   const shouldOcclude = modalOccluded || floatingOccluded;
   const shouldPreserveFocus = !modalOccluded && floatingOccluded;

@@ -4,6 +4,7 @@ export interface BrowserHostOcclusionInput {
   globalFeedbackOpen: boolean;
   inAppMenuOpen: boolean;
   inAppTooltipOpen?: boolean;
+  inAppToastOpen?: boolean;
 }
 
 export function isBrowserHostModalOccluded(
@@ -13,9 +14,9 @@ export function isBrowserHostModalOccluded(
 }
 
 export function isBrowserHostFloatingOccluded(
-  input: Pick<BrowserHostOcclusionInput, 'inAppMenuOpen' | 'inAppTooltipOpen'>,
+  input: Pick<BrowserHostOcclusionInput, 'inAppMenuOpen' | 'inAppTooltipOpen' | 'inAppToastOpen'>,
 ): boolean {
-  return input.inAppMenuOpen || Boolean(input.inAppTooltipOpen);
+  return input.inAppMenuOpen || Boolean(input.inAppTooltipOpen) || Boolean(input.inAppToastOpen);
 }
 
 export function isBrowserHostOccluded(input: BrowserHostOcclusionInput): boolean {

@@ -53,6 +53,10 @@ export {
   inAppTooltipOpen,
   registerTooltipSurface,
   trackTooltipSurface,
+  openToastCount,
+  inAppToastOpen,
+  registerToastSurface,
+  trackToastSurface,
 } from './composables/tooltipStack';
 export { ensurePointerTracking, isSyntheticPointerMove } from './composables/pointerMovement';
 export { isImeKeyEvent, resetImeComposition } from './composables/imeComposition';

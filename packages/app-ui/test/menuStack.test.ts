@@ -13,9 +13,13 @@ import {
   type MenuSurfaceElement,
 } from '../src/composables/menuStack';
 import {
+  inAppToastOpen,
   inAppTooltipOpen,
+  openToastCount,
   openTooltipCount,
+  registerToastSurface,
   registerTooltipSurface,
+  trackToastSurface,
   trackTooltipSurface,
 } from '../src/composables/tooltipStack';
 
@@ -231,5 +235,31 @@ describe('registerTooltipSurface and trackTooltipSurface', () => {
     await nextTick();
     expect(openTooltipCount.value).toBe(0);
     expect(inAppTooltipOpen.value).toBe(false);
+  });
+});
+
+describe('registerToastSurface, trackToastSurface, and Toast component lifecycle', () => {
+  it('raises inAppToastOpen without flipping anyMenuOpen, inAppMenuOpen, or inAppTooltipOpen', async () => {
+    expect(inAppToastOpen.value).toBe(false);
+    const release = registerToastSurface();
+    const reactiveOpen = ref(true);
+    trackToastSurface(reactiveOpen);
+    await nextTick();
+
+    expect(openToastCount.value).toBe(2);
+    expect(inAppToastOpen.value).toBe(true);
+    expect(anyMenuOpen.value).toBe(false);
+    expect(inAppMenuOpen.value).toBe(false);
+    expect(inAppTooltipOpen.value).toBe(false);
+
+    release();
+    release();
+    expect(openToastCount.value).toBe(1);
+    expect(inAppToastOpen.value).toBe(true);
+
+    reactiveOpen.value = false;
+    await nextTick();
+    expect(openToastCount.value).toBe(0);
+    expect(inAppToastOpen.value).toBe(false);
   });
 });

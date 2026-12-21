@@ -2,9 +2,11 @@ import { createRenderer, defineComponent, effectScope, nextTick, reactive, ssrCo
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
   inAppMenuOpen,
+  inAppToastOpen,
   inAppTooltipOpen,
   registerExternalMenuSurface,
   registerMenuSurface,
+  registerToastSurface,
   registerTooltipSurface,
 } from '@moonshot-ai/app-ui';
 import {
@@ -458,4 +460,51 @@ it('downgrades an inactive tab from focus-capturing modal occlusion to focus-pre
   await settle();
   first.app.unmount();
   second.app.unmount();
+});
+
+it('raises the host renderer with focus preservation for top-right warning toasts without suppressing tooltips', async () => {
+  const { app, props, bridge, holeAtRaise, release } = mountTab();
+  await settle();
+  const scope = effectScope();
+  scope.run(() => {
+    watchEffect(() => {
+      props.occluded = isBrowserHostModalOccluded({
+        interruptiveOverlayOpen: false,
+        globalFeedbackOpen: false,
+      });
+      props.floatingOccluded = isBrowserHostFloatingOccluded({
+        inAppMenuOpen: inAppMenuOpen.value,
+        inAppTooltipOpen: inAppTooltipOpen.value,
+        inAppToastOpen: inAppToastOpen.value,
+      });
+    });
+  });
+  await settle();
+  expect(bridge.browserSetOccluded).not.toHaveBeenCalled();
+
+  const closeWarningToast = registerToastSurface();
+  await settle();
+  expect(props.occluded).toBe(false);
+  expect(props.floatingOccluded).toBe(true);
+  expect(bridge.browserSetOccluded).toHaveBeenCalledExactlyOnceWith('browser-1', true, true);
+  expect(holeAtRaise).toEqual([VIEWPORT_HOLE]);
+
+  const closeDismissTooltip = registerTooltipSurface();
+  await settle();
+  expect(props.floatingOccluded).toBe(true);
+  expect(bridge.browserSetOccluded).toHaveBeenCalledExactlyOnceWith('browser-1', true, true);
+
+  closeDismissTooltip();
+  await settle();
+  expect(props.floatingOccluded).toBe(true);
+  expect(bridge.browserSetOccluded).toHaveBeenCalledExactlyOnceWith('browser-1', true, true);
+
+  closeWarningToast();
+  await settle();
+  expect(props.floatingOccluded).toBe(false);
+  expect(bridge.browserSetOccluded).toHaveBeenLastCalledWith('browser-1', false);
+  release();
+  await settle();
+  scope.stop();
+  app.unmount();
 });

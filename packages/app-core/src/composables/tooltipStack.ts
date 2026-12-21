@@ -25,3 +25,29 @@ export function trackTooltipSurface(open: WatchSource<boolean>): void {
     { immediate: true },
   );
 }
+
+export const openToastCount = ref(0);
+
+export const inAppToastOpen = computed(() => openToastCount.value > 0);
+
+export function registerToastSurface(): () => void {
+  openToastCount.value++;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    openToastCount.value--;
+  };
+}
+
+export function trackToastSurface(open: WatchSource<boolean>): void {
+  watch(
+    open,
+    (isOpen, _prev, onCleanup) => {
+      if (!isOpen) return;
+      const release = registerToastSurface();
+      onCleanup(release);
+    },
+    { immediate: true },
+  );
+}
