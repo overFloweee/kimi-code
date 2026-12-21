@@ -254,9 +254,10 @@ function syncVisibility(): void {
   bridge.browserSetVisible(props.browserId, shown);
   const holePainted = hasBrowserSeeThrough(props.browserId);
   if (!shouldOcclude) setOccluded(false);
+  else if (!shown && occlusionSent) setOccluded(true, shouldPreserveFocus);
   syncSeeThrough();
   if (shown && shouldOcclude) {
-    if (holePainted || !hasBrowserSeeThrough(props.browserId)) setOccluded(true, shouldPreserveFocus);
+    if (occlusionSent || holePainted || !hasBrowserSeeThrough(props.browserId)) setOccluded(true, shouldPreserveFocus);
     else requestAnimationFrame(() => requestAnimationFrame(() => {
       const stillOccluded = props.occluded || Boolean(props.floatingOccluded);
       if (!unmounted && pageShown() && stillOccluded) {

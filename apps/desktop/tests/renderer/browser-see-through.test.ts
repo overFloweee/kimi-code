@@ -423,3 +423,39 @@ it('raises the host renderer with focus preservation for tooltips and hover card
   scope.stop();
   app.unmount();
 });
+
+it('downgrades an inactive tab from focus-capturing modal occlusion to focus-preserving tooltip occlusion', async () => {
+  const first = mountTab(PAGE_STATE, true, 'browser-1');
+  const second = mountTab(PAGE_STATE, false, 'browser-2', { x: 40, y: 60, width: 300, height: 200 });
+  await settle();
+
+  first.props.occluded = true;
+  second.props.occluded = true;
+  await settle();
+  expect(first.bridge.browserSetOccluded).toHaveBeenLastCalledWith('browser-1', true);
+
+  first.props.active = false;
+  second.props.active = true;
+  await settle();
+  expect(second.bridge.browserSetOccluded).toHaveBeenLastCalledWith('browser-2', true);
+
+  first.props.occluded = false;
+  second.props.occluded = false;
+  first.props.floatingOccluded = true;
+  second.props.floatingOccluded = true;
+  await settle();
+  expect(first.bridge.browserSetOccluded).toHaveBeenLastCalledWith('browser-1', true, true);
+  expect(second.bridge.browserSetOccluded).toHaveBeenLastCalledWith('browser-2', true, true);
+
+  first.props.floatingOccluded = false;
+  second.props.floatingOccluded = false;
+  await settle();
+  expect(first.bridge.browserSetOccluded).toHaveBeenLastCalledWith('browser-1', false);
+  expect(second.bridge.browserSetOccluded).toHaveBeenLastCalledWith('browser-2', false);
+
+  first.release();
+  second.release();
+  await settle();
+  first.app.unmount();
+  second.app.unmount();
+});
