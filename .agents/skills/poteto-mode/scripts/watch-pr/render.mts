@@ -1,4 +1,4 @@
-import type * as T from "./types.ts";
+import type * as T from "./types.mts";
 export const renderJson = (verdict: T.WatcherVerdict): string =>
   `${JSON.stringify(verdict)}\n`;
 function ciCell(row: T.PrSnapshot): string {

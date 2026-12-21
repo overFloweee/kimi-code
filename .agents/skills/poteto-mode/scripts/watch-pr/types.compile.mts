@@ -1,11 +1,11 @@
-import { parsePrNumber } from "./types.ts";
+import { parsePrNumber } from "./types.mts";
 import type {
   CiClean,
   GitHubMergeAllowed,
   PrContext,
   ReadyPr,
   TerminalVerdict,
-} from "./types.ts";
+} from "./types.mts";
 
 type ReadyVerdict = Extract<TerminalVerdict, { readonly kind: "READY" }>;
 
@@ -62,10 +62,6 @@ const ready = {
   scope: { kind: "single", pr: readyPr },
 } satisfies ReadyVerdict;
 
-void ready;
-
-// PR 179929's shape. Each assertion below stays a single short statement so a
-// reformat cannot drift the directive away from the line that actually errors.
 const refused = {
   kind: "allowed",
   basis: "rollup",
@@ -87,7 +83,10 @@ const unprovenPr = { kind: "ready-pr", context } as const;
 // @ts-expect-error An open READY row must carry positive readiness proof.
 const readyWithoutProof: ReadyPr = unprovenPr;
 
-void refusalIsNotAllowed;
-void refusalIsNotClean;
-void readyWithBlockerExit;
-void readyWithoutProof;
+export const typeCompileChecks = [
+  ready,
+  refusalIsNotAllowed,
+  refusalIsNotClean,
+  readyWithBlockerExit,
+  readyWithoutProof,
+];

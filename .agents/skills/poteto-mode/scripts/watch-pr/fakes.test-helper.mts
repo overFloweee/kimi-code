@@ -11,8 +11,8 @@ import type {
   ReviewThread,
   ReviewThreadPage,
   RollupPage,
-} from "./types.ts";
-import { parsePrNumber } from "./types.ts";
+} from "./types.mts";
+import { parsePrNumber } from "./types.mts";
 
 export interface FakeReaderOptions {
   readonly facts?: Partial<Omit<PullRequestFacts, "context">>;

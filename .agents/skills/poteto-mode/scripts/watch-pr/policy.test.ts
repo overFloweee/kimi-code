@@ -1,5 +1,5 @@
-import { describe, expect, it } from "bun:test";
-import { WatcherQueryError } from "./github.ts";
+import { describe, expect, it } from "vitest";
+import { WatcherQueryError } from "./github.mts";
 import {
   applyQueueSnapshot,
   assessGitHubMerge,
@@ -12,13 +12,13 @@ import {
   runQueued,
   runSimple,
   selectTierMajorStackDecision,
-} from "./policy.ts";
+} from "./policy.mts";
 import {
   fakeReader,
   failedCheck,
   passingCheck,
   pendingCheck,
-} from "./fakes.test-helper.ts";
+} from "./fakes.test-helper.mts";
 import type {
   GitHubReader,
   NonEmpty,
@@ -27,8 +27,8 @@ import type {
   ProgressVerdict,
   PullRequestFacts,
   RollupState,
-} from "./types.ts";
-import { parsePrNumber } from "./types.ts";
+} from "./types.mts";
+import { parsePrNumber } from "./types.mts";
 
 const context = (number: number): PrContext => ({
   owner: "owner",

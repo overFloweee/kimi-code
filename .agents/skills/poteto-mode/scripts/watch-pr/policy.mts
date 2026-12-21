@@ -2,9 +2,9 @@ import {
   WatcherQueryError,
   resolveChecks,
   resolveReviewThreads,
-} from "./github.ts";
-import type * as T from "./types.ts";
-import { nonEmpty } from "./types.ts";
+} from "./github.mts";
+import type * as T from "./types.mts";
+import { nonEmpty } from "./types.mts";
 export function assessGitHubMerge(args: {
   readonly mergeStateStatus: T.MergeStateStatus;
   readonly headRollupState: T.RollupState;

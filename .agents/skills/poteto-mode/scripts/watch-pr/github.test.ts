@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,14 +15,14 @@ import {
   resolveChecks,
   resolveContext,
   resolveReviewThreads,
-} from "./github.ts";
+} from "./github.mts";
 import {
   fakeReader,
   failedCheck,
   passingCheck,
   pendingCheck,
-} from "./fakes.test-helper.ts";
-import { parsePrNumber } from "./types.ts";
+} from "./fakes.test-helper.mts";
+import { parsePrNumber } from "./types.mts";
 
 const context = {
   owner: "owner",
@@ -212,21 +212,21 @@ describe("closed enum parsing", () => {
   });
 
   it("rejects unknown enum values as retryable errors carrying the raw value", () => {
+    let caught: unknown = null;
     try {
       parsePullRequest(
         { ...rawPullRequest, mergeStateStatus: "FUTURE_STATE" },
         context
       );
-      throw new Error("expected parser to throw");
     } catch (error) {
-      expect(error).toBeInstanceOf(WatcherQueryError);
-      if (!(error instanceof WatcherQueryError)) throw error;
-      expect(error.failure).toMatchObject({
-        kind: "missing-key",
-        retryable: true,
-        rawValue: '"FUTURE_STATE"',
-      });
+      caught = error;
     }
+    expect(caught).toBeInstanceOf(WatcherQueryError);
+    expect((caught as WatcherQueryError).failure).toMatchObject({
+      kind: "missing-key",
+      retryable: true,
+      rawValue: '"FUTURE_STATE"',
+    });
   });
 });
 
@@ -457,13 +457,12 @@ describe("context and stack discovery", () => {
   });
 
   it("terminates when an unrelated fork opens main against main", () => {
-    // Bound the subprocess so this regression reports a failure instead of hanging the suite.
-    const program = `import { orderStack } from ${JSON.stringify(import.meta.dir + "/github.ts")};
+    const program = `import { orderStack } from ${JSON.stringify(import.meta.dirname + "/github.mts")};
       console.log(JSON.stringify(orderStack(${JSON.stringify(context)}, [
         { number: 41, headRefName: "main", baseRefName: "main", isCrossRepository: true },
         { number: 42, headRefName: "feature", baseRefName: "main", isCrossRepository: false }
       ])));`;
-    const child = spawnSync(process.execPath, ["-e", program], { encoding: "utf8", timeout: 2000 });
+    const child = spawnSync(process.execPath, ["--input-type=module", "-e", program], { encoding: "utf8", timeout: 2000 });
     expect(child.error).toBeUndefined();
     expect(child.status).toBe(0);
     expect(JSON.parse(child.stdout).map((item: { number: number }) => item.number)).toEqual([42]);
@@ -479,9 +478,9 @@ case "$*" in
 esac
 printf '%s\\n' '[{"number":42,"headRefName":"feature","baseRefName":"main","isCrossRepository":true}]'
 `, { mode: 0o755 });
-      const program = `import { GhGitHubReader } from ${JSON.stringify(import.meta.dir + "/github.ts")};
+      const program = `import { GhGitHubReader } from ${JSON.stringify(import.meta.dirname + "/github.mts")};
         console.log(JSON.stringify(await new GhGitHubReader().openPullRequests({ owner: "owner", repo: "repo" })));`;
-      const child = spawnSync(process.execPath, ["-e", program], {
+      const child = spawnSync(process.execPath, ["--input-type=module", "-e", program], {
         encoding: "utf8", timeout: 2000,
         env: { ...process.env, PATH: directory + ":" + process.env.PATH },
       });

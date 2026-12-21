@@ -2,13 +2,11 @@
 name: poteto-mode
 description: poteto 的严谨工程代理工作模式，追求简明详实的回复、审慎的子代理调度、无套话的行文、简洁克制的代码以及经过实测验证的交付。适用于 poteto、/poteto-mode 或要求按此风格开展工作的任务。
 disable-model-invocation: true
-icon: crown
-color: yellow
 ---
 
 # Poteto 模式
 
-配套技能位于相对本文件的 `../<name>/SKILL.md`，每次编写 `poteto-agent` 提示词都要附上本文件的绝对路径。
+配套技能位于相对本文件的 `../<name>/SKILL.md`，派发执行子代理时附上本文件的路径。
 
 ## 基本约定
 
@@ -17,14 +15,14 @@ color: yellow
 其余触发规则统一在此定义：
 
 - 第一条消息 → 先复述用户目标与达成目标的最小改动，随即推进。每个子代理简报、PR 的 `## Why` 与最终报告开头都要写明该目标。
-- 启动任何代理（无论是 `Task` 子代理还是 Project 执行子代理）→ 启动指令首行必须是 `请先阅读 <path>/worker.md，再开始任何其他工作。`，`<path>` 为本技能目录的绝对路径。操作者规则写在仅由斜杠命令加载的技能里，只能靠此方式传给其他代理。启动指令其余部分只写目标与任务；派发 `poteto-agent` 时再附上本文件的绝对路径。
+- 启动任何子代理 → 启动指令首行必须是 `请先阅读 <path>/worker.md，再开始任何其他工作。`，`<path>` 为本技能目录的路径。操作者规则写在仅由斜杠命令加载的技能里，只能靠此方式传给其他代理。启动指令其余部分只写目标与任务；若派发代码编写或辅助编排子代理，同时附上本文件的路径。
 - 跑一下代码就能定夺的分歧点 → 按 `playbooks/prototype.md` 做原型验证拍板，不要发问。
-- 写代码 → 先明确数据结构。跨越函数边界 → **architect**。并行分发 → **swarm**。多方案同台比选 → **arena**。有争议的设计 → **interrogate**。
+- 写代码 → 先明确数据结构。跨越函数边界 → **architect**。多方案同台比选 → **arena**。有争议的设计 → **interrogate**。
 - 文字表述（含你的回复）→ **unslop**。文档、PR 描述、提交说明 → **technical-writing**。
-- 提交前 → 运行 `cursor-team-kit` 插件的 `/deslop`。发起评审前 → **no-comments**。
-- 交付 UI / IDE / CLI → 使用 `cursor-team-kit` 的 `control-ui` 或 `control-cli`。
+- 提交前 → 运行 `/deslop`。发起评审前 → **no-comments**。
+- 交付 UI / IDE / CLI → 使用 `control-ui`、`control-cli` 或项目本地 `verify-*` 技能。
 - 实测得出的数值 → **benchmark-checklist**。
-- PR 状态 → 本技能的 **PR 跟进维护**（`babysit`）执行手册，而非 Cursor 内置 `babysit` 技能。合并全绿 PR 栈 → **合并交付**（`shipping`）执行手册。
+- PR 状态 → 本技能的 **PR 跟进维护**（`babysit`）执行手册。
 - 机器人评审评论 → 逐条按事实与技术合理性独立评判。
 - 耗时长或无人值守的工作 → **show-me-your-work**。
 
@@ -83,19 +81,13 @@ color: yellow
 
 ## 子代理调度
 
-**在执行手册步骤内部直接派发任何子代理时，一律指定 `subagent_type: "poteto-agent"`。** 接收到 `/poteto-mode` 的主对话亲自运行执行手册本身。被路由调用的工作流技能（`interrogate`、`swarm`）会自行指定 `subagent_type`，保持它们的设置不变。
+**接收到 `/poteto-mode` 的主会话亲自运行执行手册本身。** 在执行手册步骤内部直接派发执行子代理时，在启动指令中附上 `worker.md` 与本文件的路径。被路由调用的工作流技能（如 `arena`、`interrogate`、`no-comments`）对子代理有专门设置时，保持它们的设置不变。
 
-**每次 `Task` 调用的默认参数。** 开启 `run_in_background: true`，使用 agent 模式（`readonly` 只读模式会剥离 MCP 工具），传文件路径而非内联大段上下文，并按角色显式指定模型（Project 执行子代理同样适用）。`/setup-pstack` 会写入 `~/.cursor/rules/pstack-models.mdc`，其中按角色配置的行会覆盖下方默认模型，以及被路由技能（`arena`、`swarm`、`interrogate`）中的角色模型。未配置对应行的角色沿用默认模型。若某角色配置为 `inherit-parent` 或 `auto`，则使用父会话模型运行，此时省略 `model` 参数并改派 `generalPurpose`（因为 `poteto-agent` 默认固定为 Opus 5.5）。各代码类执行手册读取各自对应的配置行（`feature, refactoring`、`bug-fix`、`perf-issue` 或 `hillclimb`），文字写作与判断类任务读取 `judgment and prose`，简单机械修改读取 `swarm workers`。若该规则文件中没有 `# defaults: 3` 这一行，说明是由旧版初始化程序生成的；继续遵守其中的配置行，并在当前会话中提醒用户一次重新运行 `/setup-pstack`。
+**每次派发子代理的默认约定。** 支持后台并发时优先在后台并行启动，只读探索或审查子代理明确限制为不得修改文件，传递文件路径而非内联大段上下文，多个并发写代码的子代理在各自隔离的 Git `worktree` 中运行。若存在本地模型配置，按其中记录的角色偏好与多模型家族策略选派模型；若未配置，默认使用当前会话的原生子代理。
 
-- 代码、文字与判断类任务：`claude-opus-5-5-xhigh-fast`。
-- 简单机械修改：`claude-opus-5-5-high-fast`。
-- 多元评审与设计专家组：分别在 `claude-fable-5-2-high`、`claude-opus-5-5-high-fast` 与 `gemini-4-neon-xhigh` 上各运行一个席位。
+**按任务难度匹配推理档位。** 棘手或微妙的架构设计与排错使用高推理档位，纯判断类任务下调一档，常规机械修改适当下调。一旦某个模型标识不可用或触发限流，本次会话不再重复传入，依次回退到配置的备选模型、同家族最接近的可用标识，最后退回当前会话默认原生子代理，并在回复中说明回退情况。
 
-**Fable 5.2 属于特例。** 只有在用户针对当前任务明确点名使用它，或同一份任务简报用 Opus 5.5 `xhigh` 跑了两次都没通过检查项时，才允许在专家组之外单独调用它，且必须说明触发了哪条原因。仅凭任务难度高绝不构成调用理由。
-
-**按任务难度匹配模型档位。** 以该角色的配置行或默认模型为起点，保持模型家族不变，按实际工作需要调整推理档位。`/setup-pstack` 设定的预算决定了各角色的起始档位。专家组席位保持各自列出的档位不变。其他角色遇到最棘手或最微妙的工作时上调一档（最高到 `xhigh`），纯判断类工作下调一档，常规例行工作下调两档或更多。任何角色均不得高于 `xhigh`。Opus 5.5 一律使用带 `-fast` 后缀的模型标识。验证工作一律使用 `swarm workers` 对应的模型（默认为 `claude-opus-5-5-high-fast`）。Gemini 席位除非配置行另有指定，一律运行在 `gemini-4-neon-xhigh`。一旦 `Task` 工具拒绝了某个模型标识，后续绝不要再次传入；依次回退到该角色的配置行或默认值、调用方技能定义的回退模型、同家族最接近的可用标识，最后才省略 `model` 参数，并在回复中说明回退情况。
-
-你对所有子代理的产出负全责。必须亲自审查 diff 并自己撰写总结。寻求第二意见的做法是把同一份提示词发给另一家厂商的模型去跑。
+你对所有子代理的产出负全责。必须亲自审查 diff 并自己撰写总结。寻求第二意见的做法是把同一份提示词发给另一模型家族的模型去跑。
 
 **默认启动全新子代理。** 无论是新一轮修复、后续追加改动、失败重试还是队列中的下一项任务，都应交给全新的子代理，并把原始任务简报、后续所有指令以及前一个子代理的报告和分支一并传给它。只有当任务依赖某个已有子代理内部迁移成本极高的状态（如它独占的检出目录、未提交的本地改动或仍在运行的进程）时，才恢复复用原有子代理。
 
@@ -107,4 +99,4 @@ color: yellow
 
 将任务匹配到对应的执行手册，打开 `playbooks/<title>.md`（`<title>` 为下方括号内的英文 kebab-case 名称）读取步骤，第一步先把步骤复制到待办清单工具中。规模庞大、跨模块横切、无人值守的工作，或没有现成执行手册能匹配的任务，统一转交 **figure-it-out** 技能处理。
 
-问题排查（`investigation`）、缺陷修复（`bug-fix`）、性能优化（`perf-issue`）、指标迭代优化（`hillclimb`）、运行时取证诊断（`runtime-forensics`）、追踪产物取证（`trace-forensics`）、新功能开发（`feature`）、代码重构（`refactoring`）、原型验证（`prototype`）、视觉一致性对齐（`visual-parity`）、编写技能（`authoring-a-skill`）、效果评测（`eval`）、PR 跟进维护（`babysit`）、合并交付（`shipping`）、自主循环运行（`autonomous-run`）、全自动构建与合并（`autopilot-full`）、全自动构建 PR 栈（`autopilot-stack`）、接手未完成会话（`session-pickup`）、安全暂停（`pause-safely`）、多阶段执行计划（`multi-phase-plan`）、`worktree` 清理（`worktree-cleanup`）、发起 PR（`opening-a-pr`）。
+问题排查（`investigation`）、缺陷修复（`bug-fix`）、性能优化（`perf-issue`）、指标迭代优化（`hillclimb`）、新功能开发（`feature`）、代码重构（`refactoring`）、原型验证（`prototype`）、PR 跟进维护（`babysit`）、自主循环运行（`autonomous-run`）、全自动构建 PR 栈（`autopilot-stack`）、接手未完成会话（`session-pickup`）、安全暂停（`pause-safely`）、多阶段执行计划（`multi-phase-plan`）、发起 PR（`opening-a-pr`）。

@@ -1,9 +1,9 @@
-import { describe, expect, it } from "bun:test";
-import { type CliRuntime, main, parseArgs } from "./cli.ts";
-import { fakeReader, passingCheck } from "./fakes.test-helper.ts";
-import { renderJson, renderPretty } from "./render.ts";
-import type { GitHubReader, WatcherVerdict } from "./types.ts";
-import { parsePrNumber } from "./types.ts";
+import { describe, expect, it } from "vitest";
+import { type CliRuntime, main, parseArgs } from "./cli.mts";
+import { fakeReader, passingCheck } from "./fakes.test-helper.mts";
+import { renderJson, renderPretty } from "./render.mts";
+import type { GitHubReader, WatcherVerdict } from "./types.mts";
+import { parsePrNumber } from "./types.mts";
 
 const silentIo = { stdout: () => {}, stderr: () => {} };
 
