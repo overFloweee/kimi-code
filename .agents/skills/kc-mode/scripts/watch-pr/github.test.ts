@@ -457,6 +457,33 @@ describe("context and stack discovery", () => {
     expect(ordered.map((item) => Number(item.number))).toEqual([42]);
   });
 
+  it("reports a non-retryable cyclic-stack error when two same-repository open PRs form a base/head cycle", () => {
+    let caught: unknown = null;
+    try {
+      orderStack(context, [
+        {
+          number: parsePrNumber(41),
+          headRefName: "branch-a",
+          baseRefName: "branch-b",
+          isCrossRepository: false,
+        },
+        {
+          number: context.number,
+          headRefName: "branch-b",
+          baseRefName: "branch-a",
+          isCrossRepository: false,
+        },
+      ]);
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(WatcherQueryError);
+    expect((caught as WatcherQueryError).failure).toMatchObject({
+      kind: "cyclic-stack",
+      retryable: false,
+    });
+  });
+
   it("terminates when an unrelated fork opens main against main", () => {
     const program = `import { orderStack } from ${JSON.stringify(import.meta.dirname + "/github.mts")};
       console.log(JSON.stringify(orderStack(${JSON.stringify(context)}, [
@@ -716,5 +743,95 @@ describe("Codex review threads and state evaluation", () => {
       },
     });
     expect(failed.headState).toBe("failed");
+
+    const retriedAfterFailure = evaluateCodexReview({
+      headRefOid: headSha,
+      observedAt: "2026-12-21T05:51:10Z",
+      signals: {
+        headCommittedAt: "2026-12-21T05:48:00Z",
+        comments: [
+          {
+            authorLogin: "chatgpt-codex-connector[bot]",
+            body: tableBody("Failed"),
+            createdAt: "2026-12-21T05:30:00Z",
+            url: "https://github.com/owner/repo/pull/42#issuecomment-1",
+          },
+          {
+            authorLogin: "author",
+            body: "@codex review",
+            createdAt: "2026-12-21T05:51:00Z",
+            url: null,
+          },
+        ],
+        reviews: [],
+      },
+    });
+    expect(retriedAfterFailure.headState).toBe("requested");
+  });
+
+  it("reports running or requested during an active rerun on an already-reviewed head", () => {
+    const runningRerun = evaluateCodexReview({
+      headRefOid: headSha,
+      observedAt: "2026-12-21T06:00:00Z",
+      signals: {
+        headCommittedAt: "2026-12-21T05:48:00Z",
+        comments: [
+          {
+            authorLogin: "chatgpt-codex-connector[bot]",
+            body: [
+              "<!-- codex-pull-request-review-summary -->",
+              `<!-- codex-review-state:v1 {"code_review":{"commit_sha":"${headSha}","has_any_findings":true,"has_unresolved_findings":false,"status":"running"}} -->`,
+              "| 📝 **Code Review** | **Running** <relative-time datetime=\"2026-12-21T05:59:00Z\">Dec 21</relative-time> | `40c8b02` | Manual request |",
+            ].join("\n"),
+            createdAt: "2026-12-21T05:30:00Z",
+            url: "https://github.com/owner/repo/pull/42#issuecomment-1",
+          },
+        ],
+        reviews: [
+          {
+            authorLogin: "chatgpt-codex-connector[bot]",
+            commitOid: headSha,
+            submittedAt: "2026-12-21T05:50:00Z",
+            url: "https://github.com/owner/repo/pull/42#pullrequestreview-1",
+          },
+        ],
+      },
+    });
+    expect(runningRerun.headState).toBe("running");
+
+    const requestedRerun = evaluateCodexReview({
+      headRefOid: headSha,
+      observedAt: "2026-12-21T06:00:00Z",
+      signals: {
+        headCommittedAt: "2026-12-21T05:48:00Z",
+        comments: [
+          {
+            authorLogin: "chatgpt-codex-connector[bot]",
+            body: [
+              "<!-- codex-pull-request-review-summary -->",
+              `<!-- codex-review-state:v1 {"code_review":{"commit_sha":"${headSha}","has_any_findings":true,"has_unresolved_findings":false,"status":"completed"}} -->`,
+              "| 📝 **Code Review** | **Completed** <relative-time datetime=\"2026-12-21T05:50:05Z\">Dec 21</relative-time> | `40c8b02` | Manual request |",
+            ].join("\n"),
+            createdAt: "2026-12-21T05:30:00Z",
+            url: "https://github.com/owner/repo/pull/42#issuecomment-1",
+          },
+          {
+            authorLogin: "author",
+            body: "@codex review",
+            createdAt: "2026-12-21T05:58:00Z",
+            url: null,
+          },
+        ],
+        reviews: [
+          {
+            authorLogin: "chatgpt-codex-connector[bot]",
+            commitOid: headSha,
+            submittedAt: "2026-12-21T05:50:00Z",
+            url: "https://github.com/owner/repo/pull/42#pullrequestreview-1",
+          },
+        ],
+      },
+    });
+    expect(requestedRerun.headState).toBe("requested");
   });
 });

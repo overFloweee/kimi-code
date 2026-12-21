@@ -280,7 +280,17 @@ export type QueryFailure =
       readonly retryable: false;
       readonly detail: string;
       readonly rawValue: string;
+    }
+  | {
+      readonly kind: "cyclic-stack";
+      readonly retryable: false;
+      readonly detail: string;
     };
+export interface AssumedCodexTrigger {
+  readonly headOid: string | null;
+  readonly hadFailedSummary: boolean;
+  readonly supersededSummaryAt: string | null;
+}
 export type WaitingDecision =
   | {
       readonly kind: "waiting";

@@ -159,7 +159,9 @@ export function fakeReader(
       liveComments.push({
         authorLogin: "operator",
         body,
-        createdAt: "2026-07-26T00:00:01.000Z",
+        createdAt: new Date(
+          Date.UTC(2026, 6, 26, 0, 0, 9 + postedComments.length)
+        ).toISOString(),
         url: null,
       });
     },

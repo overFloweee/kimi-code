@@ -625,7 +625,7 @@ export function evaluateCodexReview(args: {
   readonly headRefOid: string | null;
   readonly signals: T.CodexSignals;
   readonly observedAt?: string;
-  readonly assumedRequested?: boolean;
+  readonly assumedTrigger?: T.AssumedCodexTrigger | null;
 }): T.CodexReviewStatus {
   const nowMs =
     (args.observedAt ? parseTimestampMs(args.observedAt) : null) ?? Date.now();
@@ -642,6 +642,7 @@ export function evaluateCodexReview(args: {
     summaryComment === null
       ? null
       : parseCodexSummaryComment(summaryComment.body, args.headRefOid);
+  const summaryForHead = summary !== null && summary.forHead ? summary : null;
   const cleanPasses: T.CodexReviewResult[] = [];
   for (const comment of codexComments) {
     if (!comment.body.startsWith("Codex Review: Didn")) continue;
@@ -677,22 +678,22 @@ export function evaluateCodexReview(args: {
           (parseTimestampMs(left.at) ?? 0) - (parseTimestampMs(right.at) ?? 0)
       )
       .at(-1) ?? null;
+  const summaryAtMs = parseTimestampMs(summaryForHead?.at ?? null);
+  const postedAtMs = parseTimestampMs(postedForHead?.at ?? null);
   let result: T.CodexReviewResult | null = postedForHead;
   if (
     result === null &&
-    summary !== null &&
-    summary.forHead &&
-    summary.status === "Completed"
+    summaryForHead !== null &&
+    summaryForHead.status === "Completed"
   ) {
-    const summaryAtMs = parseTimestampMs(summary.at);
     const settledAfterGrace =
       summaryAtMs !== null && nowMs - summaryAtMs > 30_000;
-    if (summary.hasAnyFindings === false || settledAfterGrace) {
+    if (summaryForHead.hasAnyFindings === false || settledAfterGrace) {
       result = {
         kind: "clean",
-        at: summary.at,
+        at: summaryForHead.at,
         url: summaryComment?.url ?? null,
-        commit: summary.commit,
+        commit: summaryForHead.commit,
         via: "summary",
       };
     }
@@ -722,26 +723,63 @@ export function evaluateCodexReview(args: {
       recordOtherActivity(item.at);
   if (summary !== null && !summary.forHead) recordOtherActivity(summary.at);
   const headCommittedMs = parseTimestampMs(args.signals.headCommittedAt);
-  const requestedByComment = args.signals.comments.some((comment) => {
-    if (isCodexAuthor(comment.authorLogin)) return false;
-    if (!/^\s*@codex\s+review\b/i.test(comment.body)) return false;
+  let latestRequestMs: number | null = null;
+  for (const comment of args.signals.comments) {
+    if (isCodexAuthor(comment.authorLogin)) continue;
+    if (!/^\s*@codex\s+review\b/i.test(comment.body)) continue;
     const commentMs = parseTimestampMs(comment.createdAt);
-    if (commentMs === null) return false;
-    if (headCommittedMs !== null && commentMs < headCommittedMs) return false;
+    if (commentMs === null) continue;
+    if (headCommittedMs !== null && commentMs < headCommittedMs) continue;
     if (lastOtherActivityMs !== null && commentMs <= lastOtherActivityMs)
-      return false;
-    return true;
-  });
+      continue;
+    if (latestRequestMs === null || commentMs > latestRequestMs)
+      latestRequestMs = commentMs;
+  }
+  let latestHeadOutcomeMs: number | null = postedAtMs;
+  if (
+    summaryForHead !== null &&
+    (summaryForHead.status === "Completed" ||
+      summaryForHead.status === "Failed") &&
+    summaryAtMs !== null &&
+    (latestHeadOutcomeMs === null || summaryAtMs > latestHeadOutcomeMs)
+  ) {
+    latestHeadOutcomeMs = summaryAtMs;
+  }
+  const triggerApplies =
+    args.assumedTrigger !== undefined &&
+    args.assumedTrigger !== null &&
+    args.headRefOid === args.assumedTrigger.headOid;
+  const supersededFailedSummary =
+    triggerApplies &&
+    args.assumedTrigger?.hadFailedSummary === true &&
+    summaryForHead?.status === "Failed" &&
+    summaryForHead.at === args.assumedTrigger.supersededSummaryAt;
+  const hasNewerCommentRequest =
+    latestRequestMs !== null &&
+    (latestHeadOutcomeMs === null || latestRequestMs > latestHeadOutcomeMs);
+  const pendingRequest =
+    hasNewerCommentRequest ||
+    supersededFailedSummary ||
+    (triggerApplies &&
+      summaryForHead === null &&
+      latestHeadOutcomeMs === null);
+  const latestRoundFailed =
+    summaryForHead?.status === "Failed" &&
+    !supersededFailedSummary &&
+    (postedAtMs === null ||
+      (summaryAtMs !== null && summaryAtMs >= postedAtMs));
   const headState: T.CodexHeadState =
-    result !== null
-      ? "reviewed"
-      : summary !== null && summary.forHead && summary.status === "Failed"
-        ? "failed"
-        : summary !== null && summary.forHead
-          ? "running"
-          : requestedByComment || args.assumedRequested === true
-            ? "requested"
-            : "not-requested";
+    summaryForHead?.status === "Running"
+      ? "running"
+      : pendingRequest
+        ? "requested"
+        : latestRoundFailed
+          ? "failed"
+          : result !== null
+            ? "reviewed"
+            : summaryForHead !== null
+              ? "running"
+              : "not-requested";
   return { headState, result, summary, rounds };
 }
 export function parsePullRequest(
@@ -1073,25 +1111,44 @@ export function orderStack(
   const start = byNumber.get(context.number);
   if (start === undefined) return [context];
   const down: T.OpenPullRequest[] = [];
+  const downSeen = new Set<T.PrNumber>([start.number]);
   let current = start;
   while (byHead.has(current.baseRefName)) {
     const parent = byHead.get(current.baseRefName);
     if (parent === undefined) break;
+    if (downSeen.has(parent.number)) {
+      const chain = [start, ...down, parent]
+        .map((pr) => `#${String(pr.number)}`)
+        .join(" -> ");
+      throw new WatcherQueryError({
+        kind: "cyclic-stack",
+        retryable: false,
+        detail: `open pull requests form a base/head cycle: ${chain}`,
+      });
+    }
+    downSeen.add(parent.number);
     down.push(parent);
     current = parent;
   }
-  const seen = new Set<T.PrNumber>([
-    ...down.map((pr) => pr.number),
-    start.number,
-  ]);
+  const seen = new Set<T.PrNumber>(downSeen);
+  const activePath = new Set<T.PrNumber>(downSeen);
   const up: T.OpenPullRequest[] = [];
   const visit = (parent: T.OpenPullRequest): void => {
     if (parent.isCrossRepository) return;
     for (const child of children.get(parent.headRefName) ?? []) {
+      if (activePath.has(child.number)) {
+        throw new WatcherQueryError({
+          kind: "cyclic-stack",
+          retryable: false,
+          detail: `open pull requests form a base/head cycle involving #${String(child.number)}`,
+        });
+      }
       if (seen.has(child.number)) continue;
       seen.add(child.number);
+      activePath.add(child.number);
       up.push(child);
       visit(child);
+      activePath.delete(child.number);
     }
   };
   visit(start);

@@ -308,7 +308,7 @@ export async function main(
   const emit = (verdict: T.ProgressVerdict): void =>
     runtime.stdout(render(verdict));
   let contexts: T.NonEmpty<T.PrContext>;
-  let assumedCodexRequestedHeadOid: string | null = null;
+  let assumedCodexTrigger: T.AssumedCodexTrigger | null = null;
   try {
     const seed = await resolveContext({
       reader: runtime.reader,
@@ -335,7 +335,13 @@ export async function main(
           codex.headState === "failed"
         ) {
           await runtime.reader.postPrComment(seed, "@codex review");
-          assumedCodexRequestedHeadOid = facts.headRefOid;
+          assumedCodexTrigger = {
+            headOid: facts.headRefOid,
+            hadFailedSummary: codex.headState === "failed",
+            supersededSummaryAt: codex.summary?.forHead
+              ? codex.summary.at
+              : null,
+          };
         }
       }
     }
@@ -359,7 +365,7 @@ export async function main(
           mode: options.mode,
           statusOnly: options.statusOnly,
           options: options.polling,
-          assumedCodexRequestedHeadOid,
+          assumedCodexTrigger,
         });
   runtime.stdout(render(verdict));
   return verdict.exitCode;

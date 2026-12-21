@@ -275,4 +275,109 @@ describe("main", () => {
     ).toBe(0);
     expect(reviewed.postedComments).toEqual([]);
   });
+
+  it("keeps watching instead of exiting 6 after --trigger-codex retries a failed review", async () => {
+    const headSha = "40c8b02b001f9f1229a4a1c7a9d48c3365cac6ec";
+    let reads = 0;
+    const base = fakeReader({
+      facts: { headRefOid: headSha },
+      codexSignals: {
+        headCommittedAt: "2026-07-26T00:00:00.000Z",
+        comments: [
+          {
+            authorLogin: "chatgpt-codex-connector[bot]",
+            body: [
+              "<!-- codex-pull-request-review-summary -->",
+              `<!-- codex-review-state:v1 {"code_review":{"commit_sha":"${headSha}","has_any_findings":false,"has_unresolved_findings":false,"status":"failed"}} -->`,
+              "| 📝 **Code Review** | **Failed** <relative-time datetime=\"2026-07-26T00:00:05.000Z\">Jul 26</relative-time> | `40c8b02` | Manual request |",
+            ].join("\n"),
+            createdAt: "2026-07-26T00:00:01.000Z",
+            url: null,
+          },
+        ],
+        reviews: [],
+      },
+    });
+    const stdout: string[] = [];
+    let sleeps = 0;
+    const code = await main(
+      ["--owner", "owner", "--repo", "repo", "--pr", "7", "--trigger-codex"],
+      {
+        reader: {
+          ...base,
+          async codexSignals(pr) {
+            reads += 1;
+            const current = await base.codexSignals(pr);
+            if (reads <= 2) return current;
+            return {
+              ...current,
+              comments: [
+                {
+                  authorLogin: "chatgpt-codex-connector[bot]",
+                  body: [
+                    "<!-- codex-pull-request-review-summary -->",
+                    `<!-- codex-review-state:v1 {"code_review":{"commit_sha":"${headSha}","has_any_findings":false,"has_unresolved_findings":false,"status":"completed"}} -->`,
+                    "| 📝 **Code Review** | **Completed** <relative-time datetime=\"2026-07-26T00:01:00.000Z\">Jul 26</relative-time> | `40c8b02` | Manual request |",
+                  ].join("\n"),
+                  createdAt: "2026-07-26T00:00:01.000Z",
+                  url: null,
+                },
+              ],
+            };
+          },
+        },
+        clock: {
+          now: () => sleeps * 60,
+          observedAt: () => "2026-07-26T00:00:10.000Z",
+          async sleep() {
+            sleeps += 1;
+          },
+        },
+        stdout: (value) => stdout.push(value),
+        stderr: () => {},
+      }
+    );
+    expect(base.postedComments).toEqual([{ pr: 7, body: "@codex review" }]);
+    expect(sleeps).toBe(1);
+    expect(code).toBe(0);
+    expect(JSON.parse(stdout[0])).toMatchObject({
+      kind: "WAITING",
+      reason: { kind: "codex-review", state: "requested" },
+    });
+    expect(JSON.parse(stdout[1])).toMatchObject({ kind: "READY" });
+  });
+
+  it("returns exit 7 immediately instead of hanging when --stack encounters a cyclic open-PR graph", async () => {
+    const cyclic = fakeReader({
+      openPullRequests: [
+        {
+          number: parsePrNumber(1),
+          headRefName: "branch-a",
+          baseRefName: "branch-b",
+          isCrossRepository: false,
+        },
+        {
+          number: parsePrNumber(2),
+          headRefName: "branch-b",
+          baseRefName: "branch-a",
+          isCrossRepository: false,
+        },
+      ],
+    });
+    const harness = testRuntime(cyclic);
+    expect(
+      await main(
+        ["--owner", "owner", "--repo", "repo", "--pr", "1", "--stack"],
+        harness.runtime
+      )
+    ).toBe(7);
+    expect(JSON.parse(harness.stdout[0])).toMatchObject({
+      kind: "BLOCKER",
+      exitCode: 7,
+      blocker: {
+        kind: "status-query",
+        failure: { kind: "cyclic-stack", retryable: false },
+      },
+    });
+  });
 });

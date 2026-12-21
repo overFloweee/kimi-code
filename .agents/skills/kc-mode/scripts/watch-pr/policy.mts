@@ -65,7 +65,7 @@ export async function readSnapshot(args: {
   readonly pendingHistory: "include" | "omit";
   readonly allowDraft: boolean;
   readonly observedAt?: string;
-  readonly assumedCodexRequestedHeadOid?: string | null;
+  readonly assumedCodexTrigger?: T.AssumedCodexTrigger | null;
 }): Promise<T.PrSnapshot> {
   const facts = await args.reader.pullRequest(args.context);
   if (facts.state === "MERGED" || facts.mergedAt !== null)
@@ -78,10 +78,7 @@ export async function readSnapshot(args: {
     headRefOid: facts.headRefOid,
     signals,
     observedAt: args.observedAt,
-    assumedRequested:
-      args.assumedCodexRequestedHeadOid !== undefined &&
-      args.assumedCodexRequestedHeadOid !== null &&
-      facts.headRefOid === args.assumedCodexRequestedHeadOid,
+    assumedTrigger: args.assumedCodexTrigger,
   });
   const checks = await resolveChecks(args.reader, args.context);
   const failed = nonEmpty(
@@ -465,7 +462,7 @@ export async function runSimple(args: {
   readonly mode: T.WatchMode;
   readonly statusOnly: boolean;
   readonly options: T.PollingOptions;
-  readonly assumedCodexRequestedHeadOid?: string | null;
+  readonly assumedCodexTrigger?: T.AssumedCodexTrigger | null;
 }): Promise<T.TerminalVerdict> {
   const stamp = verdictFactory(args.dependencies.clock, args.mode);
   const step = async (): Promise<StepResult<T.TerminalVerdict>> => {
@@ -479,7 +476,7 @@ export async function runSimple(args: {
           pendingHistory: "include",
           allowDraft: args.options.allowDraft,
           observedAt,
-          assumedCodexRequestedHeadOid: args.assumedCodexRequestedHeadOid,
+          assumedCodexTrigger: args.assumedCodexTrigger,
         })
       );
     const complete = nonEmpty(rows);
