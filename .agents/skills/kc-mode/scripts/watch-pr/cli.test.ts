@@ -308,7 +308,7 @@ describe("main", () => {
           async codexSignals(pr) {
             reads += 1;
             const current = await base.codexSignals(pr);
-            if (reads <= 2) return current;
+            if (reads === 1) return current;
             return {
               ...current,
               comments: [
@@ -379,5 +379,63 @@ describe("main", () => {
         failure: { kind: "cyclic-stack", retryable: false },
       },
     });
+  });
+
+  it("re-triggers @codex review if a new unreviewed head commit is pushed while --trigger-codex is polling", async () => {
+    const headA = "aaaaaaa000000000000000000000000000000000";
+    const headB = "bbbbbbb000000000000000000000000000000000";
+    let poll = 0;
+    const base = fakeReader({
+      facts: { headRefOid: headA },
+      fastPath: { kind: "checks", checks: [passingCheck()] },
+    });
+    const stdout: string[] = [];
+    const code = await main(
+      ["--owner", "owner", "--repo", "repo", "--pr", "9", "--trigger-codex"],
+      {
+        reader: {
+          ...base,
+          async pullRequest(pr) {
+            poll += 1;
+            const facts = await base.pullRequest(pr);
+            return { ...facts, headRefOid: poll === 1 ? headA : headB };
+          },
+          async codexSignals(pr) {
+            const current = await base.codexSignals(pr);
+            const headCommittedAt =
+              poll === 1
+                ? "2026-07-26T00:00:00.000Z"
+                : "2026-07-26T00:00:20.000Z";
+            if (poll < 3) return { ...current, headCommittedAt };
+            return {
+              ...current,
+              headCommittedAt,
+              comments: [
+                ...current.comments,
+                {
+                  authorLogin: "chatgpt-codex-connector[bot]",
+                  body: `Codex Review: Didn't find any major issues.\n\n**Reviewed commit:** \`${headB}\``,
+                  createdAt: "2026-07-26T00:02:00.000Z",
+                  url: null,
+                },
+              ],
+            };
+          },
+        },
+        clock: {
+          now: () => poll * 10,
+          observedAt: () => "2026-07-26T00:00:30.000Z",
+          async sleep() {},
+        },
+        stdout: (value) => stdout.push(value),
+        stderr: () => {},
+      }
+    );
+    expect(code).toBe(0);
+    expect(base.postedComments).toEqual([
+      { pr: 9, body: "@codex review" },
+      { pr: 9, body: "@codex review" },
+    ]);
+    expect(JSON.parse(stdout.at(-1) ?? "{}")).toMatchObject({ kind: "READY" });
   });
 });

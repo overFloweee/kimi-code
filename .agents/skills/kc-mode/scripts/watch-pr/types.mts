@@ -194,7 +194,7 @@ export type CiClean = CiBase & {
 export type CiState = CiFailing | CiGithubRejected | CiPending | CiClean;
 export type PrSnapshot =
   | {
-      readonly kind: "merged" | "closed";
+      readonly kind: "merged" | "closed" | "conflicting";
       readonly context: PrContext;
       readonly facts: PullRequestFacts;
     }

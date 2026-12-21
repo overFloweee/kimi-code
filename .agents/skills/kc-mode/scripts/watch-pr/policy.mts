@@ -59,26 +59,64 @@ const AUTOMATION_TOKENS = [
 ] as const;
 const isCodexPending = (codex: T.CodexReviewStatus): boolean =>
   codex.headState === "running" || codex.headState === "requested";
+export interface CodexTriggerTracker {
+  readonly checkedHeads: Set<string>;
+  assumedTrigger: T.AssumedCodexTrigger | null;
+}
+export const createCodexTriggerTracker = (): CodexTriggerTracker => ({
+  checkedHeads: new Set<string>(),
+  assumedTrigger: null,
+});
 export async function readSnapshot(args: {
   readonly reader: T.GitHubReader;
   readonly context: T.PrContext;
   readonly pendingHistory: "include" | "omit";
   readonly allowDraft: boolean;
   readonly observedAt?: string;
-  readonly assumedCodexTrigger?: T.AssumedCodexTrigger | null;
+  readonly triggerTracker?: CodexTriggerTracker | null;
 }): Promise<T.PrSnapshot> {
   const facts = await args.reader.pullRequest(args.context);
   if (facts.state === "MERGED" || facts.mergedAt !== null)
     return { kind: "merged", context: args.context, facts };
   if (facts.state === "CLOSED")
     return { kind: "closed", context: args.context, facts };
+  if (
+    facts.mergeable === "CONFLICTING" ||
+    facts.mergeStateStatus === "DIRTY" ||
+    facts.mergeStateStatus === "CONFLICTING"
+  )
+    return { kind: "conflicting", context: args.context, facts };
   const signals = await args.reader.codexSignals(args.context);
-  const codex = evaluateCodexReview({
+  const tracker = args.triggerTracker ?? null;
+  let codex = evaluateCodexReview({
     headRefOid: facts.headRefOid,
     signals,
     observedAt: args.observedAt,
-    assumedTrigger: args.assumedCodexTrigger,
+    assumedTrigger: tracker?.assumedTrigger ?? null,
   });
+  const headKey = facts.headRefOid ?? "";
+  if (tracker !== null && !tracker.checkedHeads.has(headKey)) {
+    tracker.checkedHeads.add(headKey);
+    if (
+      codex.headState === "not-requested" ||
+      codex.headState === "failed"
+    ) {
+      await args.reader.postPrComment(args.context, "@codex review");
+      tracker.assumedTrigger = {
+        headOid: facts.headRefOid,
+        hadFailedSummary: codex.headState === "failed",
+        supersededSummaryAt: codex.summary?.forHead ? codex.summary.at : null,
+      };
+      codex = evaluateCodexReview({
+        headRefOid: facts.headRefOid,
+        signals,
+        observedAt: args.observedAt,
+        assumedTrigger: tracker.assumedTrigger,
+      });
+    } else {
+      tracker.assumedTrigger = null;
+    }
+  }
   const threads = await resolveReviewThreads(args.reader, args.context);
   const checks = await resolveChecks(args.reader, args.context);
   const failed = nonEmpty(
@@ -154,10 +192,11 @@ export async function readSnapshot(args: {
   };
 }
 const conflictBlocker = (row: T.PrSnapshot): T.MergeBlocker | null =>
-  row.kind === "open" &&
-  (row.facts.mergeable === "CONFLICTING" ||
-    row.facts.mergeStateStatus === "DIRTY" ||
-    row.facts.mergeStateStatus === "CONFLICTING")
+  row.kind === "conflicting" ||
+  (row.kind === "open" &&
+    (row.facts.mergeable === "CONFLICTING" ||
+      row.facts.mergeStateStatus === "DIRTY" ||
+      row.facts.mergeStateStatus === "CONFLICTING"))
     ? { kind: "merge-conflicts", pr: row.context, facts: row.facts }
     : null;
 function threadBlocker(row: T.PrSnapshot): T.MergeBlocker | null {
@@ -462,9 +501,12 @@ export async function runSimple(args: {
   readonly mode: T.WatchMode;
   readonly statusOnly: boolean;
   readonly options: T.PollingOptions;
-  readonly assumedCodexTrigger?: T.AssumedCodexTrigger | null;
+  readonly triggerCodex?: boolean;
 }): Promise<T.TerminalVerdict> {
   const stamp = verdictFactory(args.dependencies.clock, args.mode);
+  const triggerTracker = args.triggerCodex
+    ? createCodexTriggerTracker()
+    : null;
   const step = async (): Promise<StepResult<T.TerminalVerdict>> => {
     const observedAt = args.dependencies.clock.observedAt();
     const rows: T.PrSnapshot[] = [];
@@ -476,7 +518,7 @@ export async function runSimple(args: {
           pendingHistory: "include",
           allowDraft: args.options.allowDraft,
           observedAt,
-          assumedCodexTrigger: args.assumedCodexTrigger,
+          triggerTracker,
         })
       );
     const complete = nonEmpty(rows);

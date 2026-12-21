@@ -4,7 +4,6 @@ import {
   GhGitHubReader,
   WatcherQueryError,
   discoverStack,
-  evaluateCodexReview,
   resolveContext,
 } from "./github.mts";
 import {
@@ -308,7 +307,6 @@ export async function main(
   const emit = (verdict: T.ProgressVerdict): void =>
     runtime.stdout(render(verdict));
   let contexts: T.NonEmpty<T.PrContext>;
-  let assumedCodexTrigger: T.AssumedCodexTrigger | null = null;
   try {
     const seed = await resolveContext({
       reader: runtime.reader,
@@ -321,30 +319,6 @@ export async function main(
       (options.mode === "single"
         ? [seed]
         : await discoverStack(runtime.reader, seed));
-    if (options.triggerCodex) {
-      const facts = await runtime.reader.pullRequest(seed);
-      if (facts.state === "OPEN" && facts.mergedAt === null) {
-        const signals = await runtime.reader.codexSignals(seed);
-        const codex = evaluateCodexReview({
-          headRefOid: facts.headRefOid,
-          signals,
-          observedAt: runtime.clock.observedAt(),
-        });
-        if (
-          codex.headState === "not-requested" ||
-          codex.headState === "failed"
-        ) {
-          await runtime.reader.postPrComment(seed, "@codex review");
-          assumedCodexTrigger = {
-            headOid: facts.headRefOid,
-            hadFailedSummary: codex.headState === "failed",
-            supersededSummaryAt: codex.summary?.forHead
-              ? codex.summary.at
-              : null,
-          };
-        }
-      }
-    }
   } catch (error) {
     if (!(error instanceof WatcherQueryError)) throw error;
     const verdict = statusQueryVerdict(
@@ -365,7 +339,7 @@ export async function main(
           mode: options.mode,
           statusOnly: options.statusOnly,
           options: options.polling,
-          assumedCodexTrigger,
+          triggerCodex: options.triggerCodex,
         });
   runtime.stdout(render(verdict));
   return verdict.exitCode;

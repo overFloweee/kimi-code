@@ -135,7 +135,7 @@ describe("snapshot query planning", () => {
     expect(failed.calls).toContain("commitRollups");
   });
 
-  it("short-circuits merged rows before threads and checks", async () => {
+  it("short-circuits merged and conflicting rows before threads and checks", async () => {
     const reader = fakeReader({
       facts: { state: "MERGED", mergedAt: "2026-07-26T00:00:00Z" },
     });
@@ -150,6 +150,23 @@ describe("snapshot query planning", () => {
       ).kind
     ).toBe("merged");
     expect(reader.calls).toEqual(["pullRequest"]);
+
+    const conflicting = fakeReader({
+      facts: { mergeable: "CONFLICTING", mergeStateStatus: "DIRTY" },
+      fastPath: { kind: "unusable", exitCode: 1, stderr: "no checks on conflict" },
+    });
+    const conflictSnapshot = await readSnapshot({
+      reader: conflicting,
+      context: context(6),
+      pendingHistory: "include",
+      allowDraft: false,
+    });
+    expect(conflictSnapshot.kind).toBe("conflicting");
+    expect(conflicting.calls).toEqual(["pullRequest"]);
+    expect(classifyPr(conflictSnapshot)).toMatchObject({
+      kind: "blocker",
+      blocker: { kind: "merge-conflicts", pr: { number: 6 } },
+    });
   });
 });
 
