@@ -285,6 +285,11 @@ export type QueryFailure =
       readonly kind: "cyclic-stack";
       readonly retryable: false;
       readonly detail: string;
+    }
+  | {
+      readonly kind: "ambiguous-repository";
+      readonly retryable: false;
+      readonly detail: string;
     };
 export interface AssumedCodexTrigger {
   readonly headOid: string | null;
@@ -458,7 +463,10 @@ export interface ReviewThreadPage {
 }
 export interface GitHubReader {
   originRepo(): Promise<Repository | null>;
-  currentPr(pr: PrNumber | null): Promise<PrContext>;
+  currentPr(
+    pr: PrNumber | null,
+    repository?: Repository | null
+  ): Promise<PrContext>;
   pullRequest(context: PrContext): Promise<PullRequestFacts>;
   openPullRequests(repository: Repository): Promise<readonly OpenPullRequest[]>;
   checksFastPath(context: PrContext): Promise<ChecksFastPath>;

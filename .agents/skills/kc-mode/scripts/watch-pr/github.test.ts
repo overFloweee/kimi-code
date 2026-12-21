@@ -418,6 +418,33 @@ describe("context and stack discovery", () => {
     expect(reader.calls).toEqual(["originRepo"]);
   });
 
+  it("passes repository overrides into currentPr when --pr is omitted", async () => {
+    const base = fakeReader({
+      current: { owner: "local", repo: "checkout", number: parsePrNumber(7) },
+    });
+    const reader = {
+      ...base,
+      async currentPr(
+        pr: ReturnType<typeof parsePrNumber> | null,
+        repository?: { readonly owner: string; readonly repo: string } | null
+      ) {
+        await base.currentPr(pr, repository);
+        return repository?.owner === "target" && repository.repo === "project"
+          ? { owner: "target", repo: "project", number: parsePrNumber(19) }
+          : { owner: "local", repo: "checkout", number: parsePrNumber(7) };
+      },
+    };
+    expect(
+      await resolveContext({
+        reader,
+        owner: "target",
+        repo: "project",
+        pr: null,
+      })
+    ).toEqual({ owner: "target", repo: "project", number: parsePrNumber(19) });
+    expect(base.calls).toEqual(["currentPr:target/project"]);
+  });
+
   it("orders the connected stack bottom-to-top", () => {
     const ordered = orderStack(context, [
       {

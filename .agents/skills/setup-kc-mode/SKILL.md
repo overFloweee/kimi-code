@@ -25,7 +25,7 @@ disable-model-invocation: true
    - 平时在仓库里主要负责哪几块（如 CLI 与 `pi-tui`、桌面端与 Web、`agent-core-v2` 与 `kap-server`、VS Code 插件，或跨模块全栈）？
    - 改动后最常使用哪套本地启动命令、测试子集或应用驱动手段（如偏向终端交互的 `/control-cli` 还是偏向桌面与网页的 `/control-ui`）？
 3. **多模型家族可用清单与角色分工**
-   - **若主要使用 Kimi Code**：读取 `$KIMI_CODE_HOME/config.toml`（未设置 `KIMI_CODE_HOME` 时默认读取 `~/.kimi-code/config.toml`）中的 `[secondary_model]` 白名单，向用户确认可用模型列表（Kimi Code 原生 `Agent` 工具在 `[secondary_model]` 具备至少 2 个候选模型时才可显式传 `model` 参数，否则省略 `model` 继承主模型）。确认在“日常编码与修复”“多方案发散（`arena` / `prototype`）”“跨模型家族独立评审与挑刺（`interrogate`、`arena` 裁判、`show-me-your-work`）”分别偏好使用哪个模型，以及日常更看重响应速度还是深度推理预算。同时询问是否还会搭配 `herdr` 等外部工具调用其他模型家族。
+   - **若主要使用 Kimi Code**：读取 `$KIMI_CODE_HOME/config.toml`（未设置 `KIMI_CODE_HOME` 时默认读取 `~/.kimi-code/config.toml`）中的 `[secondary_model]` 白名单，向用户确认可用模型列表（未配置 `[secondary_model]` 时不传 `model` 参数、子代理继承主会话模型；仅配置 1 个候选模型时不传 `model` 参数、子代理统一绑定到该候选模型；配置了至少 2 个候选模型时显式传入候选别名，开启 `follow_main = true` 时也可传 `inherit` 继承主模型）。确认在“日常编码与修复”“多方案发散（`arena` / `prototype`）”“跨模型家族独立评审与挑刺（`interrogate`、`arena` 裁判、`show-me-your-work`）”分别偏好使用哪个模型，以及日常更看重响应速度还是深度推理预算。同时询问是否还会搭配 `herdr` 等外部工具调用其他模型家族。
    - **若在 Kimi Code 之外工作**：用开放式问题请用户直接用自然语言说明打算如何调度不同模型家族的子代理（如通过 `herdr`、`tmux`、命令行运行器，或全程使用当前客户端原生子代理），不写入未经确认的模型名称。
 4. **个人授权门禁、内部约定与协作习惯**
    - **个人授权门禁**：哪些操作希望代理先停下来等你确认（例如首次推送新分支、创建或编辑 PR、在评审串之外发 GitHub 评论、合并 PR、修改对外契约测试），哪些操作可以直接放手执行？

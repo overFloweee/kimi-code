@@ -11,7 +11,7 @@
 
 按你日常使用的主力环境保留对应写法即可：
 
-- **主力使用 Kimi Code（桌面端或 CLI）**：Kimi Code 原生 `Agent` 工具在 `<KIMI_CODE_HOME>/config.toml` 的 `[secondary_model]` 配置了至少 2 个候选模型时，支持显式传入白名单内的模型别名；未配置或仅单模型时不传 `model` 参数，直接继承主会话模型。示例分工：
+- **主力使用 Kimi Code（桌面端或 CLI）**：Kimi Code 原生 `Agent` 工具按 `$KIMI_CODE_HOME/config.toml`（默认 `~/.kimi-code/config.toml`）中的 `[secondary_model]` 绑定子代理模型。未配置 `[secondary_model]` 时不传 `model` 参数，子代理继承主会话模型；仅配置 1 个候选模型时不传 `model` 参数，子代理统一绑定到该候选模型；配置了至少 2 个候选模型时，显式传入白名单内的模型别名（开启 `follow_main = true` 时也可传入 `inherit` 继承主会话模型）。示例分工：
   - 日常编码执行、只读代码探索与常规修复：使用默认主模型或 `[secondary_model]` 中的主力编码模型。
   - 多方案同台实现（`arena` / `prototype`）：为各候选席位分配不同模型家族的候选别名，拉开实现思路差异。
   - 独立交叉评审与红队挑刺（`arena` 裁判、`interrogate`、`show-me-your-work`）：优先选用与编写代码的模型属于不同模型家族的别名。

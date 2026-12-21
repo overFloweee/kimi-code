@@ -113,9 +113,15 @@ export function fakeReader(
         ? { owner: "owner", repo: "repo" }
         : options.origin;
     },
-    async currentPr(pr) {
-      calls.push("currentPr");
-      return { ...context, number: pr ?? context.number };
+    async currentPr(pr, repository) {
+      calls.push(
+        repository ? `currentPr:${repository.owner}/${repository.repo}` : "currentPr"
+      );
+      return {
+        owner: repository?.owner ?? context.owner,
+        repo: repository?.repo ?? context.repo,
+        number: pr ?? context.number,
+      };
     },
     async pullRequest(requested) {
       calls.push("pullRequest");

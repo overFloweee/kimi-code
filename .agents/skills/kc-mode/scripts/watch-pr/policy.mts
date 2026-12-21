@@ -96,12 +96,12 @@ export async function readSnapshot(args: {
   });
   const headKey = facts.headRefOid ?? "";
   if (tracker !== null && !tracker.checkedHeads.has(headKey)) {
-    tracker.checkedHeads.add(headKey);
     if (
       codex.headState === "not-requested" ||
       codex.headState === "failed"
     ) {
       await args.reader.postPrComment(args.context, "@codex review");
+      tracker.checkedHeads.add(headKey);
       tracker.assumedTrigger = {
         headOid: facts.headRefOid,
         hadFailedSummary: codex.headState === "failed",
@@ -114,6 +114,7 @@ export async function readSnapshot(args: {
         assumedTrigger: tracker.assumedTrigger,
       });
     } else {
+      tracker.checkedHeads.add(headKey);
       tracker.assumedTrigger = null;
     }
   }

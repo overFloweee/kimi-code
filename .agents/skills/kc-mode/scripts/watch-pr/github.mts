@@ -859,9 +859,14 @@ export class GhGitHubReader implements T.GitHubReader {
     const result = await run(["git", "remote", "get-url", "origin"]);
     return result.code === 0 ? parseRemote(result.stdout) : null;
   }
-  async currentPr(pr: T.PrNumber | null): Promise<T.PrContext> {
+  async currentPr(
+    pr: T.PrNumber | null,
+    repository: T.Repository | null = null
+  ): Promise<T.PrContext> {
     const argv: [string, ...string[]] = ["gh", "pr", "view"];
     if (pr !== null) argv.push(String(pr));
+    if (repository !== null)
+      argv.push("--repo", `${repository.owner}/${repository.repo}`);
     argv.push("--json", "number,url");
     const object = record(await runJson(argv), "current PR");
     const parsed = parsePrUrl(string(object.url, "current PR.url"));
@@ -1112,19 +1117,32 @@ export async function resolveContext(args: {
 }): Promise<T.PrContext> {
   if (args.pr !== null && args.owner !== null && args.repo !== null)
     return { owner: args.owner, repo: args.repo, number: args.pr };
-  if (args.pr !== null) {
+  let targetRepo: T.Repository | null =
+    args.owner !== null && args.repo !== null
+      ? { owner: args.owner, repo: args.repo }
+      : null;
+  if (targetRepo === null && (args.owner !== null || args.repo !== null || args.pr !== null)) {
     const origin = await args.reader.originRepo();
-    if (origin !== null)
-      return {
+    if (origin !== null) {
+      targetRepo = {
         owner: args.owner ?? origin.owner,
         repo: args.repo ?? origin.repo,
-        number: args.pr,
       };
+    } else if (args.owner !== null || args.repo !== null) {
+      throw new WatcherQueryError({
+        kind: "ambiguous-repository",
+        retryable: false,
+        detail:
+          "pass both --owner and --repo when git remote origin is unavailable",
+      });
+    }
   }
-  const inferred = await args.reader.currentPr(args.pr);
+  if (args.pr !== null && targetRepo !== null)
+    return { ...targetRepo, number: args.pr };
+  const inferred = await args.reader.currentPr(args.pr, targetRepo);
   return {
-    owner: args.owner ?? inferred.owner,
-    repo: args.repo ?? inferred.repo,
+    owner: targetRepo?.owner ?? inferred.owner,
+    repo: targetRepo?.repo ?? inferred.repo,
     number: args.pr ?? inferred.number,
   };
 }

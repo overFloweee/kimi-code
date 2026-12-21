@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { type CliRuntime, main, parseArgs } from "./cli.mts";
 import { fakeReader, passingCheck } from "./fakes.test-helper.mts";
+import { WatcherQueryError } from "./github.mts";
 import { renderJson, renderPretty } from "./render.mts";
 import type { GitHubReader, WatcherVerdict } from "./types.mts";
 import { parsePrNumber } from "./types.mts";
@@ -436,6 +437,66 @@ describe("main", () => {
       { pr: 9, body: "@codex review" },
       { pr: 9, body: "@codex review" },
     ]);
+    expect(JSON.parse(stdout.at(-1) ?? "{}")).toMatchObject({ kind: "READY" });
+  });
+
+  it("retries posting @codex review after a transient postPrComment failure before reporting READY", async () => {
+    const headSha = "40c8b02b001f9f1229a4a1c7a9d48c3365cac6ec";
+    let attempts = 0;
+    let polls = 0;
+    const base = fakeReader({
+      facts: { headRefOid: headSha },
+      fastPath: { kind: "checks", checks: [passingCheck()] },
+    });
+    const stdout: string[] = [];
+    const code = await main(
+      ["--owner", "owner", "--repo", "repo", "--pr", "12", "--trigger-codex"],
+      {
+        reader: {
+          ...base,
+          async postPrComment(pr, body) {
+            attempts += 1;
+            if (attempts === 1) {
+              throw new WatcherQueryError({
+                kind: "command-exit",
+                retryable: true,
+                code: 1,
+                detail: "HTTP 503 Service Unavailable",
+              });
+            }
+            return base.postPrComment(pr, body);
+          },
+          async codexSignals(pr) {
+            polls += 1;
+            const current = await base.codexSignals(pr);
+            if (polls < 3) return current;
+            return {
+              ...current,
+              comments: [
+                ...current.comments,
+                {
+                  authorLogin: "chatgpt-codex-connector[bot]",
+                  body: `Codex Review: Didn't find any major issues.\n\n**Reviewed commit:** \`${headSha}\``,
+                  createdAt: "2026-07-26T00:01:00.000Z",
+                  url: null,
+                },
+              ],
+            };
+          },
+        },
+        clock: {
+          now: () => polls * 10,
+          observedAt: () => "2026-07-26T00:00:15.000Z",
+          async sleep() {},
+        },
+        stdout: (value) => stdout.push(value),
+        stderr: () => {},
+      }
+    );
+    expect(code).toBe(0);
+    expect(attempts).toBe(2);
+    expect(base.postedComments).toEqual([{ pr: 12, body: "@codex review" }]);
+    expect(JSON.parse(stdout[0])).toMatchObject({ kind: "RETRY" });
     expect(JSON.parse(stdout.at(-1) ?? "{}")).toMatchObject({ kind: "READY" });
   });
 });
