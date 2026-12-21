@@ -72,7 +72,6 @@ export async function readSnapshot(args: {
     return { kind: "merged", context: args.context, facts };
   if (facts.state === "CLOSED")
     return { kind: "closed", context: args.context, facts };
-  const threads = await resolveReviewThreads(args.reader, args.context);
   const signals = await args.reader.codexSignals(args.context);
   const codex = evaluateCodexReview({
     headRefOid: facts.headRefOid,
@@ -80,6 +79,7 @@ export async function readSnapshot(args: {
     observedAt: args.observedAt,
     assumedTrigger: args.assumedCodexTrigger,
   });
+  const threads = await resolveReviewThreads(args.reader, args.context);
   const checks = await resolveChecks(args.reader, args.context);
   const failed = nonEmpty(
     checks.checks.filter(

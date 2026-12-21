@@ -107,8 +107,8 @@ describe("snapshot query planning", () => {
     expect(snapshot.ci.kind).toBe("ci-pending");
     expect(reader.calls).toEqual([
       "pullRequest",
-      "reviewThreadPage:null",
       "codexSignals",
+      "reviewThreadPage:null",
       "checksFastPath",
     ]);
   });
@@ -605,6 +605,63 @@ describe("Codex review policy integration", () => {
       kind: "BLOCKER",
       exitCode: 6,
       blocker: { kind: "merge-gate", reason: "codex-review-failed" },
+    });
+  });
+
+  it("reads review threads after codexSignals so findings published as Codex completes block READY", async () => {
+    let codexFinished = false;
+    const base = fakeReader({
+      facts: { headRefOid: headSha },
+      fastPath: { kind: "checks", checks: [passingCheck()] },
+    });
+    const snapshot = await readSnapshot({
+      reader: {
+        ...base,
+        async codexSignals() {
+          codexFinished = true;
+          return {
+            headCommittedAt: "2026-07-26T00:00:00.000Z",
+            comments: [],
+            reviews: [
+              {
+                authorLogin: "chatgpt-codex-connector[bot]",
+                commitOid: headSha,
+                submittedAt: "2026-07-26T00:00:05.000Z",
+                url: null,
+              },
+            ],
+          };
+        },
+        async reviewThreadPage() {
+          return {
+            threads: codexFinished
+              ? [
+                  {
+                    id: "PRRT_race_1",
+                    resolved: false,
+                    firstComment: {
+                      commentId: 101,
+                      authorLogin: "chatgpt-codex-connector[bot]",
+                      body: "P2: race finding",
+                      path: "a.ts",
+                      line: 1,
+                      url: null,
+                      createdAt: "2026-07-26T00:00:05.000Z",
+                    },
+                  },
+                ]
+              : [],
+            endCursor: null,
+          };
+        },
+      },
+      context: context(1),
+      pendingHistory: "include",
+      allowDraft: false,
+    });
+    expect(classifyPr(snapshot)).toMatchObject({
+      kind: "blocker",
+      blocker: { kind: "review-threads", threads: [{ id: "PRRT_race_1" }] },
     });
   });
 });

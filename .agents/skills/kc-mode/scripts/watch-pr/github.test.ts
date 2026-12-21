@@ -522,6 +522,84 @@ printf '%s\\n' '[{"number":42,"headRefName":"feature","baseRefName":"main","isCr
     }
   });
 
+  it("paginates GraphQL open pull requests when gh pr list hits the 300-PR cap", () => {
+    const directory = mkdtempSync(join(tmpdir(), "watch-pr-cap-"));
+    try {
+      const cappedList = Array.from({ length: 300 }, (_, i) => ({
+        number: i + 10,
+        headRefName: `b-${i + 10}`,
+        baseRefName: "main",
+        isCrossRepository: false,
+      }));
+      const page1 = {
+        data: {
+          repository: {
+            pullRequests: {
+              pageInfo: { hasNextPage: true, endCursor: "c1" },
+              nodes: cappedList,
+            },
+          },
+        },
+      };
+      const page2 = {
+        data: {
+          repository: {
+            pullRequests: {
+              pageInfo: { hasNextPage: false, endCursor: null },
+              nodes: [
+                {
+                  number: 1,
+                  headRefName: "seed-head",
+                  baseRefName: "main",
+                  isCrossRepository: false,
+                },
+                {
+                  number: 2,
+                  headRefName: "child-head",
+                  baseRefName: "seed-head",
+                  isCrossRepository: false,
+                },
+              ],
+            },
+          },
+        },
+      };
+      writeFileSync(join(directory, "list.json"), JSON.stringify(cappedList));
+      writeFileSync(join(directory, "page1.json"), JSON.stringify(page1));
+      writeFileSync(join(directory, "page2.json"), JSON.stringify(page2));
+      writeFileSync(
+        join(directory, "gh"),
+        `#!/bin/sh
+case "$*" in
+  *"pr list"*) cat "${directory}/list.json" ;;
+  *"after=c1"*) cat "${directory}/page2.json" ;;
+  *"graphql"*) cat "${directory}/page1.json" ;;
+  *) exit 2 ;;
+esac
+`,
+        { mode: 0o755 }
+      );
+      const program = `import { GhGitHubReader, discoverStack } from ${JSON.stringify(import.meta.dirname + "/github.mts")};
+        import { parsePrNumber } from ${JSON.stringify(import.meta.dirname + "/types.mts")};
+        const stack = await discoverStack(new GhGitHubReader(), { owner: "owner", repo: "repo", number: parsePrNumber(1) });
+        console.log(JSON.stringify(stack.map((p) => Number(p.number))));`;
+      const child = spawnSync(
+        process.execPath,
+        ["--input-type=module", "-e", program],
+        {
+          encoding: "utf8",
+          timeout: 3000,
+          env: { ...process.env, PATH: directory + ":" + process.env.PATH },
+        }
+      );
+      expect(child.error).toBeUndefined();
+      expect(child.status).toBe(0);
+      expect(JSON.parse(child.stdout)).toEqual([1, 2]);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
 });
 
 describe("Codex review threads and state evaluation", () => {
@@ -833,5 +911,33 @@ describe("Codex review threads and state evaluation", () => {
       },
     });
     expect(requestedRerun.headState).toBe("requested");
+  });
+
+  it("ignores prefix-spoofed accounts like chatgpt-codex-connector-fake", () => {
+    const spoofed = evaluateCodexReview({
+      headRefOid: headSha,
+      observedAt: "2026-12-21T06:00:00Z",
+      signals: {
+        headCommittedAt: "2026-12-21T05:48:00Z",
+        comments: [
+          {
+            authorLogin: "chatgpt-codex-connector-fake",
+            body: `Codex Review: Didn't find any major issues.\n\n**Reviewed commit:** \`${headSha}\``,
+            createdAt: "2026-12-21T05:50:00Z",
+            url: null,
+          },
+        ],
+        reviews: [
+          {
+            authorLogin: "chatgpt-codex-connector-fake",
+            commitOid: headSha,
+            submittedAt: "2026-12-21T05:50:00Z",
+            url: null,
+          },
+        ],
+      },
+    });
+    expect(spoofed.headState).toBe("not-requested");
+    expect(spoofed.rounds).toBe(0);
   });
 });

@@ -9,6 +9,8 @@ export const PR_ISSUE_COMMENTS_PAGE_QUERY =
   "\nquery PrIssueCommentsPage($owner: String!, $repo: String!, $pr: Int!, $after: String) {\n  repository(owner: $owner, name: $repo) {\n    pullRequest(number: $pr) {\n      comments(first: 100, after: $after) {\n        pageInfo {\n          hasNextPage\n          endCursor\n        }\n        nodes {\n          body\n          createdAt\n          url\n          author { login }\n        }\n      }\n    }\n  }\n}\n";
 export const PR_REVIEWS_PAGE_QUERY =
   "\nquery PrReviewsPage($owner: String!, $repo: String!, $pr: Int!, $after: String) {\n  repository(owner: $owner, name: $repo) {\n    pullRequest(number: $pr) {\n      reviews(first: 100, after: $after) {\n        pageInfo {\n          hasNextPage\n          endCursor\n        }\n        nodes {\n          submittedAt\n          url\n          author { login }\n          commit { oid }\n        }\n      }\n    }\n  }\n}\n";
+export const OPEN_PULL_REQUESTS_QUERY =
+  "\nquery OpenPullRequests($owner: String!, $repo: String!, $after: String) {\n  repository(owner: $owner, name: $repo) {\n    pullRequests(states: OPEN, first: 100, after: $after) {\n      pageInfo {\n        hasNextPage\n        endCursor\n      }\n      nodes {\n        number\n        headRefName\n        baseRefName\n        isCrossRepository\n      }\n    }\n  }\n}\n";
 export const PR_COMMIT_STATUS_QUERY =
   "\nquery PrCommitStatuses($owner: String!, $repo: String!, $pr: Int!) {\n  repository(owner: $owner, name: $repo) {\n    pullRequest(number: $pr) {\n      commits(last: 50) {\n        nodes {\n          commit {\n            oid\n            statusCheckRollup {\n              state\n            }\n          }\n        }\n      }\n    }\n  }\n}\n";
 export const PR_CHECK_ROLLUP_QUERY =
@@ -336,8 +338,12 @@ function parseComment(value: unknown): T.ReviewComment {
     createdAt: string(object.createdAt, "review comment.createdAt"),
   };
 }
+const CODEX_BOT_LOGINS = new Set([
+  "chatgpt-codex-connector",
+  "chatgpt-codex-connector[bot]",
+]);
 export function isCodexAuthor(login: string | null): boolean {
-  return (login ?? "").toLowerCase().startsWith("chatgpt-codex-connector");
+  return login !== null && CODEX_BOT_LOGINS.has(login.toLowerCase());
 }
 function isBugbot(comment: T.ReviewComment | null): boolean {
   if (comment === null) return false;
@@ -751,7 +757,7 @@ export function evaluateCodexReview(args: {
     args.headRefOid === args.assumedTrigger.headOid;
   const supersededFailedSummary =
     triggerApplies &&
-    args.assumedTrigger?.hadFailedSummary === true &&
+    args.assumedTrigger.hadFailedSummary &&
     summaryForHead?.status === "Failed" &&
     summaryForHead.at === args.assumedTrigger.supersededSummaryAt;
   const hasNewerCommentRequest =
@@ -814,6 +820,21 @@ export function parsePullRequest(
     isDraft: object.isDraft,
   };
 }
+function parseOpenPullRequestNode(
+  item: unknown,
+  label: string
+): T.OpenPullRequest {
+  const object = record(item, label);
+  if (typeof object.isCrossRepository !== "boolean")
+    missing(`${label}.isCrossRepository`, object.isCrossRepository);
+  return {
+    isCrossRepository: object.isCrossRepository,
+    number: parsePrNumber(object.number, `${label}.number`),
+    headRefName: string(object.headRefName, `${label}.headRefName`),
+    baseRefName: string(object.baseRefName, `${label}.baseRefName`),
+  };
+}
+const GH_OPEN_PR_LIST_LIMIT = 300;
 function graphqlArgs(
   query: string,
   context: T.PrContext
@@ -876,27 +897,39 @@ export class GhGitHubReader implements T.GitHubReader {
       "--state",
       "open",
       "--limit",
-      "300",
+      String(GH_OPEN_PR_LIST_LIMIT),
       "--json",
       "number,headRefName,baseRefName,isCrossRepository",
     ]);
-    return list(value, "open PRs").map((item, index) => {
-      const object = record(item, `open PRs[${index}]`);
-      if (typeof object.isCrossRepository !== "boolean")
-        missing(`open PRs[${index}].isCrossRepository`, object.isCrossRepository);
-      return {
-        isCrossRepository: object.isCrossRepository,
-        number: parsePrNumber(object.number, `open PRs[${index}].number`),
-        headRefName: string(
-          object.headRefName,
-          `open PRs[${index}].headRefName`
-        ),
-        baseRefName: string(
-          object.baseRefName,
-          `open PRs[${index}].baseRefName`
-        ),
-      };
-    });
+    const direct = list(value, "open PRs").map((item, index) =>
+      parseOpenPullRequestNode(item, `open PRs[${index}]`)
+    );
+    if (direct.length < GH_OPEN_PR_LIST_LIMIT) return direct;
+    const all: T.OpenPullRequest[] = [];
+    let cursor: string | null = null;
+    do {
+      const argv: [string, ...string[]] = [
+        "gh",
+        "api",
+        "graphql",
+        "-f",
+        `query=${OPEN_PULL_REQUESTS_QUERY}`,
+        "-f",
+        `owner=${repository.owner}`,
+        "-f",
+        `repo=${repository.repo}`,
+      ];
+      if (cursor !== null) argv.push("-f", `after=${cursor}`);
+      const pageValue = await runJson(argv);
+      const page = parseGraphqlConnection(
+        at(pageValue, ["data", "repository", "pullRequests"]),
+        "repository.pullRequests",
+        parseOpenPullRequestNode
+      );
+      all.push(...page.items);
+      cursor = page.endCursor;
+    } while (cursor !== null);
+    return all;
   }
   async checksFastPath(context: T.PrContext): Promise<T.ChecksFastPath> {
     const result = await run([
