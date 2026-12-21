@@ -12,6 +12,12 @@ import {
   trackMenuSurface,
   type MenuSurfaceElement,
 } from '../src/composables/menuStack';
+import {
+  inAppTooltipOpen,
+  openTooltipCount,
+  registerTooltipSurface,
+  trackTooltipSurface,
+} from '../src/composables/tooltipStack';
 
 beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -151,5 +157,44 @@ describe('trackMenuSurface', () => {
     trackMenuSurface(open, el);
     await nextTick();
     expect(openMenuCount.value).toBe(0);
+  });
+});
+
+describe('registerTooltipSurface and trackTooltipSurface', () => {
+  it('raises inAppTooltipOpen without flipping anyMenuOpen or inAppMenuOpen', () => {
+    expect(inAppTooltipOpen.value).toBe(false);
+    const releaseA = registerTooltipSurface();
+    const releaseB = registerTooltipSurface();
+    expect(openTooltipCount.value).toBe(2);
+    expect(inAppTooltipOpen.value).toBe(true);
+    expect(openMenuCount.value).toBe(0);
+    expect(anyMenuOpen.value).toBe(false);
+    expect(inAppMenuOpen.value).toBe(false);
+
+    releaseA();
+    releaseA();
+    expect(openTooltipCount.value).toBe(1);
+    expect(inAppTooltipOpen.value).toBe(true);
+
+    releaseB();
+    expect(openTooltipCount.value).toBe(0);
+    expect(inAppTooltipOpen.value).toBe(false);
+  });
+
+  it('tracks reactive tooltip open state cleanly', async () => {
+    const open = ref(false);
+    trackTooltipSurface(open);
+    expect(openTooltipCount.value).toBe(0);
+
+    open.value = true;
+    await nextTick();
+    expect(openTooltipCount.value).toBe(1);
+    expect(inAppTooltipOpen.value).toBe(true);
+    expect(anyMenuOpen.value).toBe(false);
+
+    open.value = false;
+    await nextTick();
+    expect(openTooltipCount.value).toBe(0);
+    expect(inAppTooltipOpen.value).toBe(false);
   });
 });

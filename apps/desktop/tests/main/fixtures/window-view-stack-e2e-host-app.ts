@@ -10,7 +10,17 @@ import {
   type MenuSurfaceElement,
 } from '@moonshot-ai/app-ui/menu-stack';
 import { openDialogCount, pushDialog, removeDialog } from '@moonshot-ai/app-ui/dialog-stack';
-import { isBrowserHostOccluded } from '../../../src/renderer/lib/browserHostOcclusion';
+import {
+  inAppTooltipOpen,
+  openTooltipCount,
+  registerTooltipSurface,
+  trackTooltipSurface,
+} from '@moonshot-ai/app-ui/tooltip-stack';
+import {
+  isBrowserHostFloatingOccluded,
+  isBrowserHostModalOccluded,
+  isBrowserHostOccluded,
+} from '../../../src/renderer/lib/browserHostOcclusion';
 import { hasBrowserSeeThrough, setBrowserSeeThrough } from '../../../src/renderer/lib/browserSeeThrough';
 import { browserDeviceViewBounds, type BrowserDeviceState } from '../../../src/shared/browser-device';
 import type { BrowserOverlayAction, BrowserOverlayDialogAction } from '../../../src/shared/browser-overlay';
@@ -58,13 +68,15 @@ interface DomDocument {
 }
 
 interface HostBridge {
-  browserSetOccluded: (browserId: string, occluded: boolean) => Promise<void>;
+  browserSetOccluded: (browserId: string, occluded: boolean, preserveFocus?: boolean) => Promise<void>;
   onBrowserOverlayAction: (cb: (payload: BrowserOverlayAction) => void) => () => void;
   onBrowserOverlayDialogAction: (cb: (payload: BrowserOverlayDialogAction) => void) => () => void;
 }
 
 export type HostSurfaceKind =
   | 'host-clean'
+  | 'host-browser-ref-tooltip'
+  | 'host-hover-card-tooltip-bubble'
   | 'host-table-context-parent'
   | 'host-table-context-submenu'
   | 'host-file-context-flipped-submenu'
@@ -90,11 +102,14 @@ export interface HostHitProbe {
 export interface HostInspectorSnapshot {
   computedOccluded: boolean;
   sentOccluded: boolean;
+  sentPreserveFocus: boolean;
   openMenuCount: number;
   openInAppMenuCount: number;
+  openTooltipCount: number;
   openDialogCount: number;
   anyMenuOpen: boolean;
   inAppMenuOpen: boolean;
+  inAppTooltipOpen: boolean;
   hasSeeThroughClass: boolean;
   appHasMaskImage: boolean;
   holeRect: SurfaceBox | null;
@@ -182,28 +197,38 @@ g.kimiDesktop.onBrowserOverlayDialogAction((payload) => {
 let activeBrowserId: string | null = null;
 let currentHoleRect: SurfaceBox | null = null;
 let sentOccluded = false;
+let sentPreserveFocus = false;
 let pendingOcclusionSync: Promise<void> = Promise.resolve();
 
 const globalFeedbackOpen = ref(false);
 
-function syncOcclusionToMain(nextOccluded: boolean): void {
+function syncOcclusionToMain(nextOccluded: boolean, nextPreserveFocus: boolean): void {
+  const normalizedPreserve = nextOccluded && nextPreserveFocus;
   sentOccluded = nextOccluded;
+  sentPreserveFocus = normalizedPreserve;
   if (activeBrowserId === null) return;
   const targetBrowserId = activeBrowserId;
   pendingOcclusionSync = pendingOcclusionSync.then(() =>
-    g.kimiDesktop.browserSetOccluded(targetBrowserId, nextOccluded),
+    normalizedPreserve
+      ? g.kimiDesktop.browserSetOccluded(targetBrowserId, true, true)
+      : g.kimiDesktop.browserSetOccluded(targetBrowserId, nextOccluded),
   );
 }
 
 watchEffect(
   () => {
-    const next = isBrowserHostOccluded({
+    const modalOccluded = isBrowserHostModalOccluded({
       interruptiveOverlayOpen: openDialogCount.value > 0,
       globalFeedbackOpen: globalFeedbackOpen.value,
-      inAppMenuOpen: inAppMenuOpen.value,
     });
-    if (next !== sentOccluded) {
-      syncOcclusionToMain(next);
+    const floatingOccluded = isBrowserHostFloatingOccluded({
+      inAppMenuOpen: inAppMenuOpen.value,
+      inAppTooltipOpen: inAppTooltipOpen.value,
+    });
+    const nextOccluded = modalOccluded || floatingOccluded;
+    const nextPreserveFocus = !modalOccluded && floatingOccluded;
+    if (nextOccluded !== sentOccluded || (nextOccluded && nextPreserveFocus !== sentPreserveFocus)) {
+      syncOcclusionToMain(nextOccluded, nextPreserveFocus);
     }
   },
   { flush: 'sync' },
@@ -219,6 +244,8 @@ let modalBackdropEl: DomElement | null = null;
 const trackedOpen = ref(false);
 const trackedEl = ref<unknown>(null);
 trackMenuSurface(trackedOpen, trackedEl);
+const trackedTooltipOpen = ref(false);
+trackTooltipSurface(trackedTooltipOpen);
 
 let currentParentRect: SurfaceBox | null = null;
 let currentSubmenuRect: SurfaceBox | null = null;
@@ -257,6 +284,7 @@ function mountFloatingBox(role: string, box: SurfaceBox, zIndex: number): DomEle
 }
 
 function clearHostSurfaces(): void {
+  trackedTooltipOpen.value = false;
   trackedOpen.value = false;
   trackedEl.value = null;
   secondarySurfaceRelease?.();
@@ -336,6 +364,7 @@ function inspectCurrentState(): HostInspectorSnapshot {
     interruptiveOverlayOpen: openDialogCount.value > 0,
     globalFeedbackOpen: globalFeedbackOpen.value,
     inAppMenuOpen: inAppMenuOpen.value,
+    inAppTooltipOpen: inAppTooltipOpen.value,
   });
 
   let parentHit: HostHitProbe | null = null;
@@ -358,11 +387,14 @@ function inspectCurrentState(): HostInspectorSnapshot {
   return {
     computedOccluded,
     sentOccluded,
+    sentPreserveFocus,
     openMenuCount: openMenuCount.value,
     openInAppMenuCount: openInAppMenuCount.value,
+    openTooltipCount: openTooltipCount.value,
     openDialogCount: openDialogCount.value,
     anyMenuOpen: anyMenuOpen.value,
     inAppMenuOpen: inAppMenuOpen.value,
+    inAppTooltipOpen: inAppTooltipOpen.value,
     hasSeeThroughClass: doc.documentElement.classList.contains('browser-see-through'),
     appHasMaskImage: Boolean(maskImage && maskImage !== 'none'),
     holeRect: currentHoleRect,
@@ -382,6 +414,21 @@ function targetRegion(): SurfaceBox {
 
 function mountSecondaryFor(kind: HostSurfaceKind): void {
   const region = targetRegion();
+  if (kind === 'host-hover-card-tooltip-bubble') {
+    const parentBox = currentParentRect!;
+    const tipBox: SurfaceBox = {
+      x: parentBox.x + 24,
+      y: parentBox.y + parentBox.height + 6,
+      width: 176,
+      height: 52,
+    };
+    secondarySurfaceEl = mountFloatingBox('tooltip-bubble', tipBox, 1101);
+    trackedTooltipOpen.value = true;
+    currentSubmenuRect = toBox(secondarySurfaceEl.getBoundingClientRect());
+    primaryTargetRole = 'tooltip-bubble';
+    primaryTargetRect = currentSubmenuRect;
+    return;
+  }
   if (kind === 'host-table-context-submenu') {
     const parentBox = currentParentRect!;
     const subBox: SurfaceBox = {
@@ -447,7 +494,35 @@ async function applyHostSurface(kind: HostSurfaceKind): Promise<HostInspectorSna
     return inspectCurrentState();
   }
 
-  if (kind === 'host-table-context-parent') {
+  if (kind === 'host-browser-ref-tooltip') {
+    const tipBox: SurfaceBox = {
+      x: Math.max(12, region.x - 144),
+      y: Math.max(20, region.y + 44),
+      width: 288,
+      height: 224,
+    };
+    parentSurfaceEl = mountFloatingBox('browser-ref-tooltip', tipBox, 1100);
+    parentSurfaceRelease = registerTooltipSurface();
+    currentParentRect = toBox(parentSurfaceEl.getBoundingClientRect());
+    primaryTargetRole = 'browser-ref-tooltip';
+    primaryTargetRect = {
+      x: region.x + 8,
+      y: currentParentRect.y + 16,
+      width: Math.max(32, currentParentRect.x + currentParentRect.width - region.x - 16),
+      height: currentParentRect.height - 32,
+    };
+  } else if (kind === 'host-hover-card-tooltip-bubble') {
+    const cardBox: SurfaceBox = {
+      x: Math.max(12, region.x - 48),
+      y: region.y + 18,
+      width: 232,
+      height: 112,
+    };
+    parentSurfaceEl = mountFloatingBox('hover-card', cardBox, 1100);
+    parentSurfaceRelease = registerTooltipSurface();
+    currentParentRect = toBox(parentSurfaceEl.getBoundingClientRect());
+    mountSecondaryFor(kind);
+  } else if (kind === 'host-table-context-parent') {
     const parentBox: SurfaceBox = {
       x: Math.max(12, region.x - 64),
       y: region.y + 36,
@@ -541,7 +616,14 @@ async function collapseAndReopenSecondaryLayer(kind: HostSurfaceKind): Promise<{
   whileCollapsed: HostInspectorSnapshot;
   afterReopen: HostInspectorSnapshot;
 }> {
-  if (kind === 'host-table-context-submenu' || kind === 'host-file-context-flipped-submenu') {
+  if (kind === 'host-hover-card-tooltip-bubble') {
+    trackedTooltipOpen.value = false;
+    secondarySurfaceEl?.remove();
+    secondarySurfaceEl = null;
+    currentSubmenuRect = null;
+    primaryTargetRole = 'hover-card';
+    primaryTargetRect = currentParentRect;
+  } else if (kind === 'host-table-context-submenu' || kind === 'host-file-context-flipped-submenu') {
     secondarySurfaceRelease?.();
     secondarySurfaceRelease = null;
     secondarySurfaceEl?.remove();
@@ -586,6 +668,7 @@ async function bindBrowserViewport(
     currentHoleRect = null;
     if (browserId !== null) setBrowserSeeThrough(browserId, null);
     sentOccluded = false;
+    sentPreserveFocus = false;
     return;
   }
   const hole = browserDeviceViewBounds(panelBounds, device);
@@ -594,13 +677,20 @@ async function bindBrowserViewport(
   if (!hasBrowserSeeThrough(browserId)) {
     throw new Error(`Expected browserSeeThrough hole to be registered for ${browserId}`);
   }
-  const shouldOcclude = isBrowserHostOccluded({
+  const modalOccluded = isBrowserHostModalOccluded({
     interruptiveOverlayOpen: openDialogCount.value > 0,
     globalFeedbackOpen: globalFeedbackOpen.value,
-    inAppMenuOpen: inAppMenuOpen.value,
   });
+  const floatingOccluded = isBrowserHostFloatingOccluded({
+    inAppMenuOpen: inAppMenuOpen.value,
+    inAppTooltipOpen: inAppTooltipOpen.value,
+  });
+  const shouldOcclude = modalOccluded || floatingOccluded;
+  const shouldPreserveFocus = !modalOccluded && floatingOccluded;
   sentOccluded = shouldOcclude;
-  await g.kimiDesktop.browserSetOccluded(browserId, shouldOcclude);
+  sentPreserveFocus = shouldOcclude && shouldPreserveFocus;
+  if (sentPreserveFocus) await g.kimiDesktop.browserSetOccluded(browserId, true, true);
+  else await g.kimiDesktop.browserSetOccluded(browserId, shouldOcclude);
 }
 
 async function setExternalNativeMenuOpen(open: boolean): Promise<void> {

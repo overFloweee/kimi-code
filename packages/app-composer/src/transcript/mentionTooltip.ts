@@ -8,6 +8,7 @@ import { dismissComposerNodeSelection, updateComposerLink, updateComposerPastedT
 import { linkAttrsFromElement } from '../features/link/pill';
 import type { LinkAttrs } from '../features/link/url';
 import { copyTextToClipboard, ensurePointerTracking, isSyntheticPointerMove, lastPointerPosition } from '@moonshot-ai/app-core/lib';
+import { registerTooltipSurface } from '@moonshot-ai/app-core/tooltip-stack';
 import { getAttachmentTooltipResolver, type AttachmentTooltipInfo } from '../features/attachment/tooltipResolver';
 import {
   consumeSelectedMediaEscape,
@@ -519,6 +520,7 @@ export function startMentionTooltip(host: MentionTooltipHost): () => void {
   let linkEditing = false;
   let pendingLinkEdit = false;
   let disposeContent: (() => void) | null = null;
+  let releaseTooltipSurface: (() => void) | null = null;
   const probeCache = new Map<string, number>();
   const probeInflight = new Map<string, Promise<boolean>>();
 
@@ -980,6 +982,7 @@ export function startMentionTooltip(host: MentionTooltipHost): () => void {
     position(pill);
     bubble.classList.add('positioned');
     bubble.removeAttribute('inert');
+    releaseTooltipSurface ??= registerTooltipSurface();
     if (probeRequest !== null && host.probePath) {
       const { path, kind, actionPath, strike } = probeRequest;
       const key = `${host.probeScope?.() ?? ''}|${actionPath ?? path}`;
@@ -1013,6 +1016,8 @@ export function startMentionTooltip(host: MentionTooltipHost): () => void {
     }
     pinnedBySelection = false;
     pinnedByClick = false;
+    releaseTooltipSurface?.();
+    releaseTooltipSurface = null;
     releaseContent();
     clearShowTimer();
     clearHideTimer();

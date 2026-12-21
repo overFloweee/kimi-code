@@ -26,6 +26,7 @@ interface StackMatrixReport {
     submenuCollapseReopenChecks: number;
     seeThroughMaskEscapeChecks: number;
     externalMenuNonOcclusionChecks: number;
+    tooltipFocusPreservationChecks: number;
     actionRoundTrips: number;
     preserveFocusChecks: number;
     flippedPlacements: number;
@@ -201,7 +202,7 @@ async function buildStackBundles(outDir: string): Promise<void> {
 
 describe('WebContentsView full-pipeline Cartesian-product stacking E2E on stock Electron', () => {
   it.runIf(canShowWindows)(
-    'verifies C++ contentView z-order, reactive host DOM menus & 2nd-level submenus over see-through browser holes, and native overlay menus/dialogs across all 1,848 combinations',
+    'verifies C++ contentView z-order, reactive host DOM tooltips, hover cards, menus & 2nd-level submenus over see-through browser holes, and native overlay menus/dialogs across all 2,376 combinations',
     async () => {
       const outDir = await mkdtemp(join(tmpdir(), 'kimi-view-stack-bundles-'));
       const hostCss = await extractSeeThroughCss();
@@ -230,24 +231,26 @@ describe('WebContentsView full-pipeline Cartesian-product stacking E2E on stock 
 
         expect(report.ok).toBe(true);
         expect(report.overlayRemoveCountAfterDestroy).toBe(1);
-        expect(report.counts.totalCells).toBe(1848);
+        expect(report.counts.totalCells).toBe(2376);
         expect(report.counts.byWindowEnv).toEqual({
-          'normal-zoom-100': 462,
-          'zoomed-125': 462,
-          'narrow-chat-wide-browser': 462,
-          'lent-capture-restored': 462,
+          'normal-zoom-100': 594,
+          'zoomed-125': 594,
+          'narrow-chat-wide-browser': 594,
+          'lent-capture-restored': 594,
         });
         expect(report.counts.byPageMode).toEqual({
-          'parked-unseen': 616,
-          'single-desktop-page': 616,
-          'multi-tab-device-emulation': 616,
+          'parked-unseen': 792,
+          'single-desktop-page': 792,
+          'multi-tab-device-emulation': 792,
         });
         expect(report.counts.byControlState).toEqual({
-          'control-idle': 924,
-          'control-running': 924,
+          'control-idle': 1188,
+          'control-running': 1188,
         });
         expect(report.counts.byHostSurface).toEqual({
           'host-clean': 264,
+          'host-browser-ref-tooltip': 264,
+          'host-hover-card-tooltip-bubble': 264,
           'host-table-context-parent': 264,
           'host-table-context-submenu': 264,
           'host-file-context-flipped-submenu': 264,
@@ -256,25 +259,26 @@ describe('WebContentsView full-pipeline Cartesian-product stacking E2E on stock 
           'host-modal-with-nested-flyout': 264,
         });
         expect(report.counts.byMenuSurface).toEqual({
-          none: 168,
-          'toolbar-zoom-menu': 168,
-          'address-suggestions-menu': 168,
-          'site-permissions-choices-menu': 168,
-          'device-toolbar-flip-menu': 168,
-          'panel-tab-and-downloads-menu': 168,
-          'composer-model-select-menu': 168,
-          'anchored-popover-dialog': 168,
-          'anchored-annotation-dialog': 168,
-          'viewport-bounded-modal-dialog': 168,
-          'full-window-global-confirm-dialog': 168,
+          none: 216,
+          'toolbar-zoom-menu': 216,
+          'address-suggestions-menu': 216,
+          'site-permissions-choices-menu': 216,
+          'device-toolbar-flip-menu': 216,
+          'panel-tab-and-downloads-menu': 216,
+          'composer-model-select-menu': 216,
+          'anchored-popover-dialog': 216,
+          'anchored-annotation-dialog': 216,
+          'viewport-bounded-modal-dialog': 216,
+          'full-window-global-confirm-dialog': 216,
         });
-        expect(report.counts.submenuCollapseReopenChecks).toBe(72);
-        expect(report.counts.seeThroughMaskEscapeChecks).toBe(216);
+        expect(report.counts.submenuCollapseReopenChecks).toBe(96);
+        expect(report.counts.seeThroughMaskEscapeChecks).toBe(288);
         expect(report.counts.externalMenuNonOcclusionChecks).toBe(144);
+        expect(report.counts.tooltipFocusPreservationChecks).toBe(48);
         expect(report.counts.actionRoundTrips).toBe(96);
-        expect(report.counts.preserveFocusChecks).toBe(168);
-        expect(report.counts.flippedPlacements).toBe(168);
-        expect(report.counts.modelFlyoutLayouts).toBe(168);
+        expect(report.counts.preserveFocusChecks).toBe(216);
+        expect(report.counts.flippedPlacements).toBe(216);
+        expect(report.counts.modelFlyoutLayouts).toBe(216);
       } finally {
         await endpoint.close();
         await rm(outDir, { recursive: true, force: true });

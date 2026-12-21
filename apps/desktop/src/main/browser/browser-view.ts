@@ -474,21 +474,30 @@ function browserViewDeviceBounds(entry: BrowserEntry): BrowserBounds {
 }
 
 const occludedBrowsers = new Set<BrowserId>();
+const focusCapturingOccludedBrowsers = new Set<BrowserId>();
 let occlusionFocusTarget: WebContents | null = null;
 
 export function isBrowserOccluded(): boolean {
   return occludedBrowsers.size > 0;
 }
 
-function applyBrowserOcclusion(wasOccluded: boolean): void {
+export function isBrowserOcclusionCapturingFocus(): boolean {
+  return focusCapturingOccludedBrowsers.size > 0;
+}
+
+function applyBrowserOcclusion(wasOccluded: boolean, wasCapturingFocus: boolean): void {
   const host = liveHost();
+  if (host === null) return;
   const occluded = occludedBrowsers.size > 0;
-  if (host === null || wasOccluded === occluded) return;
+  const capturingFocus = focusCapturingOccludedBrowsers.size > 0;
   const stack = windowViewStack(host);
-  stack.setOccluded(occluded);
+  if (wasOccluded !== occluded) {
+    stack.setOccluded(occluded);
+  }
+  if (wasCapturingFocus === capturingFocus) return;
   const hostContents = host.webContents;
   if (hostContents.isDestroyed()) return;
-  if (occluded) {
+  if (capturingFocus) {
     const focused = webContents.getFocusedWebContents();
     occlusionFocusTarget = focused !== null && !focused.isDestroyed() && stack.ownsVisibleChildFocus(focused) ? focused : null;
     if (occlusionFocusTarget !== null && host.isFocused()) hostContents.focus();
@@ -501,17 +510,26 @@ function applyBrowserOcclusion(wasOccluded: boolean): void {
   if (focused === null || focused === hostContents) target.focus();
 }
 
-export function setBrowserOccluded(browserId: BrowserId, occluded: boolean): void {
+export function setBrowserOccluded(browserId: BrowserId, occluded: boolean, preserveFocus = false): void {
   const wasOccluded = occludedBrowsers.size > 0;
-  if (occluded) occludedBrowsers.add(browserId);
-  else occludedBrowsers.delete(browserId);
-  applyBrowserOcclusion(wasOccluded);
+  const wasCapturingFocus = focusCapturingOccludedBrowsers.size > 0;
+  if (occluded) {
+    occludedBrowsers.add(browserId);
+    if (preserveFocus) focusCapturingOccludedBrowsers.delete(browserId);
+    else focusCapturingOccludedBrowsers.add(browserId);
+  } else {
+    occludedBrowsers.delete(browserId);
+    focusCapturingOccludedBrowsers.delete(browserId);
+  }
+  applyBrowserOcclusion(wasOccluded, wasCapturingFocus);
 }
 
 function clearBrowserOcclusion(): void {
   const wasOccluded = occludedBrowsers.size > 0;
+  const wasCapturingFocus = focusCapturingOccludedBrowsers.size > 0;
   occludedBrowsers.clear();
-  applyBrowserOcclusion(wasOccluded);
+  focusCapturingOccludedBrowsers.clear();
+  applyBrowserOcclusion(wasOccluded, wasCapturingFocus);
   occlusionFocusTarget = null;
 }
 
@@ -1495,6 +1513,7 @@ function configurePageDialogs(): void {
 export function attachBrowserWindow(win: MainWindow): void {
   if (hostWindow !== win) {
     occludedBrowsers.clear();
+    focusCapturingOccludedBrowsers.clear();
     occlusionFocusTarget = null;
   }
   hostWindow = win;
@@ -1524,6 +1543,7 @@ export function attachBrowserWindow(win: MainWindow): void {
   win.once('closed', () => {
     if (hostWindow !== win) return;
     occludedBrowsers.clear();
+    focusCapturingOccludedBrowsers.clear();
     occlusionFocusTarget = null;
     destroyBrowserView();
     hostWindow = null;

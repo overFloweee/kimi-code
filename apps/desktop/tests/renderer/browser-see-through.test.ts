@@ -1,7 +1,16 @@
 import { createRenderer, defineComponent, effectScope, nextTick, reactive, ssrContextKey, watchEffect } from 'vue';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { inAppMenuOpen, registerExternalMenuSurface, registerMenuSurface } from '@moonshot-ai/app-ui';
-import { isBrowserHostOccluded } from '../../src/renderer/lib/browserHostOcclusion';
+import {
+  inAppMenuOpen,
+  inAppTooltipOpen,
+  registerExternalMenuSurface,
+  registerMenuSurface,
+  registerTooltipSurface,
+} from '@moonshot-ai/app-ui';
+import {
+  isBrowserHostFloatingOccluded,
+  isBrowserHostModalOccluded,
+} from '../../src/renderer/lib/browserHostOcclusion';
 import { asBrowserBounds, EMPTY_BROWSER_STATE, type BrowserState } from '../../src/shared/browser';
 import { browserDeviceViewBounds } from '../../src/shared/browser-device';
 
@@ -77,7 +86,7 @@ function mountTab(initial: BrowserState = PAGE_STATE, active = true, browserId =
     browserSetBounds: vi.fn(),
   };
   native.bridge = new Proxy(bridge, { get: (target, key) => (key in target ? target[key as keyof typeof target] : vi.fn()) });
-  const props = reactive({ browserId, active, occluded: false });
+  const props = reactive({ browserId, active, occluded: false, floatingOccluded: false });
   let state!: { viewportEl: { value: unknown } };
   const app = renderer.createApp(defineComponent(() => {
     state = (PanelBrowserTab as unknown as { setup: (props: unknown, context: unknown) => typeof state }).setup(props, { expose() {}, emit() {} });
@@ -326,10 +335,13 @@ it('raises the host renderer over the browser hole for in-app parent menus and s
   const scope = effectScope();
   scope.run(() => {
     watchEffect(() => {
-      props.occluded = isBrowserHostOccluded({
+      props.occluded = isBrowserHostModalOccluded({
         interruptiveOverlayOpen: false,
         globalFeedbackOpen: false,
+      });
+      props.floatingOccluded = isBrowserHostFloatingOccluded({
         inAppMenuOpen: inAppMenuOpen.value,
+        inAppTooltipOpen: inAppTooltipOpen.value,
       });
     });
   });
@@ -344,7 +356,7 @@ it('raises the host renderer over the browser hole for in-app parent menus and s
 
   const closeParentMenu = registerMenuSurface({ contains: () => false });
   await settle();
-  expect(bridge.browserSetOccluded).toHaveBeenCalledExactlyOnceWith('browser-1', true);
+  expect(bridge.browserSetOccluded).toHaveBeenCalledExactlyOnceWith('browser-1', true, true);
   expect(holeAtRaise).toEqual([VIEWPORT_HOLE]);
 
   const closeSubmenu = registerMenuSurface({ contains: () => false });
@@ -357,6 +369,53 @@ it('raises the host renderer over the browser hole for in-app parent menus and s
   expect(root.classes.has('browser-see-through')).toBe(true);
 
   closeParentMenu();
+  await settle();
+  expect(bridge.browserSetOccluded).toHaveBeenLastCalledWith('browser-1', false);
+  release();
+  await settle();
+  scope.stop();
+  app.unmount();
+});
+
+it('raises the host renderer with focus preservation for tooltips and hover cards and upgrades to modal occlusion cleanly', async () => {
+  const { app, props, bridge, holeAtRaise, release } = mountTab();
+  await settle();
+  const modalState = reactive({ dialogOpen: false });
+  const scope = effectScope();
+  scope.run(() => {
+    watchEffect(() => {
+      props.occluded = isBrowserHostModalOccluded({
+        interruptiveOverlayOpen: modalState.dialogOpen,
+        globalFeedbackOpen: false,
+      });
+      props.floatingOccluded = isBrowserHostFloatingOccluded({
+        inAppMenuOpen: inAppMenuOpen.value,
+        inAppTooltipOpen: inAppTooltipOpen.value,
+      });
+    });
+  });
+  await settle();
+  expect(bridge.browserSetOccluded).not.toHaveBeenCalled();
+
+  const closeBrowserRefTooltip = registerTooltipSurface();
+  await settle();
+  expect(props.occluded).toBe(false);
+  expect(props.floatingOccluded).toBe(true);
+  expect(bridge.browserSetOccluded).toHaveBeenCalledExactlyOnceWith('browser-1', true, true);
+  expect(holeAtRaise).toEqual([VIEWPORT_HOLE]);
+
+  modalState.dialogOpen = true;
+  await settle();
+  expect(props.occluded).toBe(true);
+  expect(bridge.browserSetOccluded).toHaveBeenLastCalledWith('browser-1', true);
+
+  modalState.dialogOpen = false;
+  await settle();
+  expect(props.occluded).toBe(false);
+  expect(props.floatingOccluded).toBe(true);
+  expect(bridge.browserSetOccluded).toHaveBeenLastCalledWith('browser-1', true, true);
+
+  closeBrowserRefTooltip();
   await settle();
   expect(bridge.browserSetOccluded).toHaveBeenLastCalledWith('browser-1', false);
   release();

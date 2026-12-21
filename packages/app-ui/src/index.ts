@@ -48,6 +48,12 @@ export {
   registerExternalMenuSurface,
   trackMenuSurface,
 } from './composables/menuStack';
+export {
+  openTooltipCount,
+  inAppTooltipOpen,
+  registerTooltipSurface,
+  trackTooltipSurface,
+} from './composables/tooltipStack';
 export { ensurePointerTracking, isSyntheticPointerMove } from './composables/pointerMovement';
 export { isImeKeyEvent, resetImeComposition } from './composables/imeComposition';
 export {

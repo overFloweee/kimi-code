@@ -235,7 +235,6 @@
     "apps/desktop/src/renderer/composables/useShortcuts.ts": 1,
     "apps/desktop/src/renderer/lib/browserAnnotationHost.ts": 1,
     "apps/desktop/src/renderer/lib/browserPermissions.ts": 1,
-    "apps/desktop/src/renderer/lib/nativeBrowser.ts": 1,
     "apps/desktop/src/renderer/main.ts": 4,
     "apps/desktop/tests/main/app/ui-state.test.ts": 1,
     "apps/desktop/tests/main/browser/browser-overlay.test.ts": 1,

@@ -4424,6 +4424,24 @@ describe('raising the app renderer above browser pages while a dialog occludes t
     expect(isBrowserOccluded()).toBe(false);
     expect(host.contentView.children[0]).toBe(renderer);
   });
+
+  it('raises the host view above pages without stealing or restoring page keyboard focus when preserveFocus is true', async () => {
+    const { host, renderer, overlay, page } = await layered();
+    mocks.focusedWebContents = page.webContents;
+
+    setBrowserOccluded('occluded-page', true, true);
+    expect(isBrowserOccluded()).toBe(true);
+    expect(host.contentView.children).toEqual([page, renderer, overlay]);
+    expect(host.webContents.focus).not.toHaveBeenCalled();
+
+    mocks.focusedWebContents = host.webContents;
+    page.webContents.focus.mockClear();
+    setBrowserOccluded('occluded-page', false);
+    expect(isBrowserOccluded()).toBe(false);
+    expect(host.contentView.children).toEqual([renderer, page, overlay]);
+    expect(page.webContents.focus).not.toHaveBeenCalled();
+    mocks.focusedWebContents = null;
+  });
 });
 
 describe('rendering hidden pages for captures', () => {

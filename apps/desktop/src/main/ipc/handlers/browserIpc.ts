@@ -284,7 +284,7 @@ export function registerBrowserIpc(): void {
     if (!isMainRendererSender(event.sender)) throw new Error('browser-set-occluded: unknown sender');
     const request = asBrowserOcclusionRequest(payload);
     if (request === null) throw new Error('browser-set-occluded: invalid request');
-    setBrowserOccluded(request.browserId, request.occluded);
+    setBrowserOccluded(request.browserId, request.occluded, request.preserveFocus);
   });
   ipcMain.handle(IPC.browserCaptureScreenshot, (event, browserId: unknown) => {
     if (!isMainRendererSender(event.sender)) {

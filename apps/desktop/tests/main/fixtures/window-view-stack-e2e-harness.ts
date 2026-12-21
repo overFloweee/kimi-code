@@ -17,6 +17,7 @@ import {
   attachBrowserWindow,
   destroyBrowserView,
   isBrowserOccluded,
+  isBrowserOcclusionCapturingFocus,
   keepBrowserPageRendering,
 } from '../../../src/main/browser/browser-view';
 import { registerBrowserIpc } from '../../../src/main/ipc/handlers/browserIpc';
@@ -332,6 +333,8 @@ const CONTROL_STATES = ['control-idle', 'control-running'] as const;
 
 const HOST_SURFACES: readonly HostSurfaceKind[] = [
   'host-clean',
+  'host-browser-ref-tooltip',
+  'host-hover-card-tooltip-bubble',
   'host-table-context-parent',
   'host-table-context-submenu',
   'host-file-context-flipped-submenu',
@@ -458,6 +461,7 @@ async function run(): Promise<void> {
     submenuCollapseReopenChecks: 0,
     seeThroughMaskEscapeChecks: 0,
     externalMenuNonOcclusionChecks: 0,
+    tooltipFocusPreservationChecks: 0,
     actionRoundTrips: 0,
     preserveFocusChecks: 0,
     flippedPlacements: 0,
@@ -955,6 +959,8 @@ async function run(): Promise<void> {
             `window.__hostHarness.applyHostSurface(${JSON.stringify(hostSurface)})`,
           );
           const expectsOccluded = hostSurface !== 'host-clean';
+          const expectsFocusCapture =
+            hostSurface === 'host-modal-dialog' || hostSurface === 'host-modal-with-nested-flyout';
           const setupTag = `[env=${windowEnv} | page=${pageMode} | ctrl=${controlState} | host=${hostSurface}]`;
 
           assert.equal(
@@ -967,6 +973,20 @@ async function run(): Promise<void> {
             expectsOccluded,
             `${setupTag} main-process isBrowserOccluded() did not sync automatically from renderer state`,
           );
+          if (pageMode !== 'parked-unseen') {
+            assert.equal(
+              isBrowserOcclusionCapturingFocus(),
+              expectsFocusCapture,
+              `${setupTag} focus-capture state mismatch for ${hostSurface}`,
+            );
+          }
+          if (hostSurface === 'host-browser-ref-tooltip' || hostSurface === 'host-hover-card-tooltip-bubble') {
+            assert.equal(hostSnapshot.inAppTooltipOpen, true, `${setupTag} expected inAppTooltipOpen=true`);
+            assert.equal(hostSnapshot.inAppMenuOpen, false, `${setupTag} tooltip must not raise inAppMenuOpen`);
+            assert.equal(hostSnapshot.anyMenuOpen, false, `${setupTag} tooltip must not raise anyMenuOpen`);
+            assert.equal(hostSnapshot.sentPreserveFocus, true, `${setupTag} tooltip must request preserveFocus`);
+            counts.tooltipFocusPreservationChecks += 1;
+          }
 
           if (pageMode !== 'parked-unseen') {
             assert.equal(hostSnapshot.hasSeeThroughClass, true, `${setupTag} missing browser-see-through class on <html>`);
@@ -988,7 +1008,12 @@ async function run(): Promise<void> {
             counts.seeThroughMaskEscapeChecks += 1;
           }
           if (hostSnapshot.submenuHit !== null) {
-            const expectedSubRole = hostSurface === 'host-modal-with-nested-flyout' ? 'nested-flyout' : 'submenu';
+            const expectedSubRole =
+              hostSurface === 'host-modal-with-nested-flyout'
+                ? 'nested-flyout'
+                : hostSurface === 'host-hover-card-tooltip-bubble'
+                  ? 'tooltip-bubble'
+                  : 'submenu';
             assert.equal(hostSnapshot.submenuHit.role, expectedSubRole, `${setupTag} 2nd-level submenu lost DOM hit-test`);
             assert.equal(hostSnapshot.submenuHit.insideAppTree, false, `${setupTag} 2nd-level submenu must Teleport outside #app`);
             assert.equal(hostSnapshot.submenuHit.clippedByAppMask, false, `${setupTag} 2nd-level submenu must escape #app see-through mask`);
@@ -996,6 +1021,7 @@ async function run(): Promise<void> {
           }
 
           if (
+            hostSurface === 'host-hover-card-tooltip-bubble' ||
             hostSurface === 'host-table-context-submenu' ||
             hostSurface === 'host-file-context-flipped-submenu' ||
             hostSurface === 'host-modal-with-nested-flyout'
