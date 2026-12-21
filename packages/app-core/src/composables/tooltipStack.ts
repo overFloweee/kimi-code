@@ -1,4 +1,4 @@
-import { computed, ref, watchEffect, type WatchSource } from 'vue';
+import { computed, ref, watch, type WatchSource } from 'vue';
 
 export const openTooltipCount = ref(0);
 
@@ -15,18 +15,13 @@ export function registerTooltipSurface(): () => void {
 }
 
 export function trackTooltipSurface(open: WatchSource<boolean>): void {
-  let release: (() => void) | undefined;
-  watchEffect((onCleanup) => {
-    const isOpen = typeof open === 'function' ? open() : open.value;
-    if (isOpen) {
-      release ??= registerTooltipSurface();
-    } else {
-      release?.();
-      release = undefined;
-    }
-    onCleanup(() => {
-      release?.();
-      release = undefined;
-    });
-  });
+  watch(
+    open,
+    (isOpen, _prev, onCleanup) => {
+      if (!isOpen) return;
+      const release = registerTooltipSurface();
+      onCleanup(release);
+    },
+    { immediate: true },
+  );
 }

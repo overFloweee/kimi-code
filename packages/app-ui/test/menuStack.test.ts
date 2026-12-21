@@ -197,4 +197,39 @@ describe('registerTooltipSurface and trackTooltipSurface', () => {
     expect(openTooltipCount.value).toBe(0);
     expect(inAppTooltipOpen.value).toBe(false);
   });
+
+  it('tracks multiple concurrently open tooltip surfaces without reactive loops', async () => {
+    const openA = ref(false);
+    const openB = ref(false);
+    let readsA = 0;
+    let readsB = 0;
+    trackTooltipSurface(() => {
+      readsA++;
+      return openA.value;
+    });
+    trackTooltipSurface(() => {
+      readsB++;
+      return openB.value;
+    });
+    expect(openTooltipCount.value).toBe(0);
+
+    openA.value = true;
+    await nextTick();
+    openB.value = true;
+    await nextTick();
+    expect(openTooltipCount.value).toBe(2);
+    expect(inAppTooltipOpen.value).toBe(true);
+    expect(readsA).toBe(2);
+    expect(readsB).toBe(2);
+
+    openA.value = false;
+    await nextTick();
+    expect(openTooltipCount.value).toBe(1);
+    expect(inAppTooltipOpen.value).toBe(true);
+
+    openB.value = false;
+    await nextTick();
+    expect(openTooltipCount.value).toBe(0);
+    expect(inAppTooltipOpen.value).toBe(false);
+  });
 });

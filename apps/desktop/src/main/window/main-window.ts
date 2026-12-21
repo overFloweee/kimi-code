@@ -50,7 +50,7 @@ import { bumpTerminalGeneration, killAllTerminals, killStaleTerminals } from '..
 import { isVibrancyEnabled, isLinuxNativeTitleBar } from '../app/ui-state';
 import { recordWindowLifecycle } from './window-lifecycle';
 import { attachBrowserAnnotationWindow } from '../browser/browser-annotations';
-import { attachBrowserWindow, isBrowserOccluded } from '../browser/browser-view';
+import { attachBrowserWindow, isBrowserOcclusionCapturingFocus } from '../browser/browser-view';
 import { attachBrowserAutomationWindow } from '../browser/browser-automation';
 import { attachBrowserOverlayWindow } from '../browser/browser-overlay';
 import { isPreviewVersion, windowsAppId } from '../release/release-channel';
@@ -544,7 +544,7 @@ export function createWindow(): void {
   setMainWindow(win);
   logStartup('window-created');
   if (quiet) showQuietWindow(win);
-  focusMainRendererOnWindowFocus(win, isBrowserOccluded);
+  focusMainRendererOnWindowFocus(win, isBrowserOcclusionCapturingFocus);
 
 
 

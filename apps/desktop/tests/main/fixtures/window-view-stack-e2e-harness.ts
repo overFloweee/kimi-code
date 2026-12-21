@@ -415,7 +415,7 @@ async function run(): Promise<void> {
   );
   setMainWindow(win);
   showQuiet(win);
-  focusMainRendererOnWindowFocus(win, isBrowserOccluded);
+  focusMainRendererOnWindowFocus(win, isBrowserOcclusionCapturingFocus);
   attachBrowserWindow(win);
   attachBrowserAnnotationWindow(win);
   attachBrowserOverlayWindow(win);
