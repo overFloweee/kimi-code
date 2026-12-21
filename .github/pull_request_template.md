@@ -6,61 +6,35 @@ External PRs are accepted for approved bug fixes only: link an issue that a main
 See https://github.com/MoonshotAI/kimi-code/blob/main/CONTRIBUTING.md for more.
 -->
 
-<!-- If the UI changes, start with a "Screenshots / Recordings" section here, above "Requirement or Bug",
-     with before/after images. -->
+## 截图与录屏
 
-## Requirement or Bug
+<!-- 凡是有产品可见行为或界面变化的改动（包含 TUI、桌面端、Web、VS Code 插件与命令行可见输出）均须提供真实运行截图、GIF 或录屏。
+     TUI 改动同样提供真实终端画面截图或录屏，不拿纯文本代码块替代视觉截图；可选在图片上加框或标注突出改动重点。
+     纯内部重构且无产品可见变化时，直接删去本节。 -->
 
-<!-- If there's an issue, write Resolve #(issue_number) and add one sentence of context.
-     Otherwise, in 2–3 plain sentences: who hits what problem, and what this PR makes possible. -->
+## 背景与目标
 
-## Bug Reproduction Steps
+<!-- 站在用户或产品视角，用 2 到 3 句话说清谁遇到了什么问题、本 PR 之后带来什么变化。
+     有关联 issue 时写明 Resolve #编号；属于缺陷修复时顺带用一两句话交代根因。 -->
 
-<!-- Required for bug PRs only; write N/A for feature PRs.
-     Prefer writing in the issue and linking here; if no issue exists, write directly. -->
+## 产品行为变更
 
-## Root Cause
+<!-- 站在用户或外部调用方的黑盒视角，用简短条目写明改动前后的可感知行为差异、受影响的使用场景或人群，以及破坏性变更是否有配置开关可回退。
+     不要写白盒代码实现流水账。纯内部重构且外部可观测行为完全不变时删去本节，并在“背景与目标”中点明外部行为不变。 -->
 
-<!-- Required for bug PRs only. Explain the root cause.
-     State whether this is a fundamental fix or a workaround. -->
+## 公开 API 变更
 
-## Tests
+<!-- 仅记录包级别公开 API 接缝处的变化，重点关注 pi-tui 与 kap-server 的公开导出、组件属性、事件或协议接口。
+     用简短列表或签名代码块说明新增、修改或废弃的公开接口与兼容性影响；未触及包级公开 API 时直接删去本节。 -->
 
-<!-- Required for bug and feature PRs. Pick each layer with "测试放哪层" in tests/AGENTS.md.
-     One row per test or guard; for a bug, the primary guard first.
-     | Role (primary guard, extra guard, acceptance, variant) | Rule row (for example S3, L1, A1) | Where (test file and title, rule, or checklist entry) | Evidence |
-     Evidence for a bug guard: the command you ran with the fix reverted and the failing lines,
-     or why no runnable proof exists. Evidence for a feature test: the command you ran and its result. -->
+## 核心设计
 
-## Code Changes
+<!-- 可选。仅当改动跨越多个模块、单看黑盒行为不足以理解整体方案时保留，优先用一张简明 Mermaid 结构图或时序图配几句话说明关键设计取舍。
+     不罗列文件修改清单与白盒代码细节；改动直观清晰时直接删去本节。 -->
 
-<!-- Help the reviewer understand the change without reading the diff.
-     For changes that span modules, introduce new concepts, or replace an old path, start with the
-     core idea and a diagram of the resulting structure, then the key decisions and where to start reading.
-     Pair diagrams and tables with sentences that explain why. -->
+## 检查清单
 
-## Behavior Changes and Affected Users
-
-<!-- List every observable behavior this PR changes, one row each, including behavior you
-     consider "unchanged" whose branch conditions moved, and prompt-text edits sentence by sentence.
-     | Behavior | Before | After | Who relies on the old behavior | Escape hatch |
-     Name affected users concretely (client, provider dialect, platform, config state, data written
-     by older versions, external scripts); see contributing/skills/review-pr/surfaces.md.
-     Write "None" with evidence if nothing observable changes.
-     Then list affected modules and the test coverage for each row. -->
-
-## How This Was Verified
-
-<!-- List the commands you actually ran and what each reported (exit code, passed and failed counts).
-     For each check you did not run, write "Not verified" and why; never report an existing failure as a pass.
-     If the change touches paths, subprocesses, shells or terminal input, name the platforms you
-     checked and how. -->
-
-## Checklist
-
-- [ ] I have read the [CONTRIBUTING](https://github.com/MoonshotAI/kimi-code/blob/main/CONTRIBUTING.md) document.
-- [ ] I have linked a related issue (external PRs: issue must have a maintainer's `/approve`).
-- [ ] I have added tests that prove my feature works.
-- [ ] The behavior-change table above is complete, and every removed behavior or flipped default is named in the changeset and either has an escape hatch or was explicitly approved by a maintainer in this PR.
-- [ ] Applied `contributing/skills/gen-changesets/SKILL.md`, or this PR needs no changeset.
-- [ ] Applied `contributing/skills/gen-docs/SKILL.md`, or this PR needs no doc update.
+- [ ] 已阅读 [CONTRIBUTING](https://github.com/MoonshotAI/kimi-code/blob/main/CONTRIBUTING.md) 并关联对应 Issue（外部 PR 需先获维护者 `/approve`）。
+- [ ] 凡涉及产品可见行为变化（含 TUI），均已附上真实运行截图、GIF 或录屏。
+- [ ] 已补充验证本次行为的自动化测试；任何移除既有行为或翻转默认值的改动均已在“产品行为变更”与 changeset 中写明。
+- [ ] 已按需执行 `contributing/skills/gen-changesets/SKILL.md` 与 `contributing/skills/gen-docs/SKILL.md`（无需变更记录或文档更新时同样勾选确认）。

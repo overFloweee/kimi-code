@@ -18,6 +18,7 @@ coverage/
 plugins/cdn/
 .worktrees/
 .kimi-code/local.toml
+.agents/kc-mode.local.md
 .kimi-sandbox/
 .vscode/
 !apps/vscode/.vscode/
