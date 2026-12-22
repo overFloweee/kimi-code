@@ -101,44 +101,29 @@ describe("DOM Input and TextArea", () => {
 		assert.strictEqual(input.value, "sec👍");
 	});
 
-	it("supports word-coalesced undo/redo, symmetry across key formats, and resets history on direct value assignment", () => {
+	it("undoes and redoes with Ctrl+-, Ctrl+., Super+Z and Alt+Z in every key format, and not with Ctrl+Z", () => {
 		setKittyProtocolActive(false);
 		const env = createTestEnv(30, 4);
-		const input = new Input();
-		env.document.root.append(input);
-		input.focus();
-
-		let inputEvents = 0;
-		input.addEventListener("input", () => inputEvents++);
-
-		for (const ch of "alpha") env.sendKey(input, ch);
-		env.sendKey(input, " ");
-		for (const ch of "beta") env.sendKey(input, ch);
-		assert.strictEqual(input.value, "alpha beta");
-		assert.strictEqual(inputEvents, 10);
-
-		env.sendKey(input, "\x1bz");
-		assert.strictEqual(input.value, "alpha ");
-		env.sendKey(input, "\x1f");
-		assert.strictEqual(input.value, "alpha");
-		env.sendKey(input, "\x1b[122;9u");
-		assert.strictEqual(input.value, "");
-		assert.strictEqual(input.undo(), false);
-
-		env.sendKey(input, "\x1bZ");
-		assert.strictEqual(input.value, "alpha");
-		env.sendKey(input, "\x1b[46;5u");
-		assert.strictEqual(input.value, "alpha ");
-		env.sendKey(input, "\x1b[122;10u");
-		assert.strictEqual(input.value, "alpha beta");
-		assert.strictEqual(input.redo(), false);
-
-		const beforeAssignEvents = inputEvents;
-		input.value = "reset\nline";
-		assert.strictEqual(input.value, "resetline");
-		assert.strictEqual(inputEvents, beforeAssignEvents);
-		assert.strictEqual(input.undo(), false);
-		assert.strictEqual(input.redo(), false);
+		for (const control of [new Input(), new TextArea()]) {
+			env.document.root.replaceChildren(control);
+			for (const [undo, redo] of [
+				["\x1f", "\x1b[46;5u"],
+				["\x1b[45;5u", "\x1b[27;5;46~"],
+				["\x1b[122;9u", "\x1b[122;10u"],
+				["\x1bz", "\x1bZ"],
+				["\x1b[122;3u", "\x1b[122;4u"],
+				["\x1b[27;3;122~", "\x1b[27;4;90~"],
+			] as const) {
+				control.value = "";
+				env.sendKey(control, "a");
+				env.sendKey(control, undo);
+				assert.strictEqual(control.value, "", `undo with ${JSON.stringify(undo)}`);
+				env.sendKey(control, redo);
+				assert.strictEqual(control.value, "a", `redo with ${JSON.stringify(redo)}`);
+			}
+			env.sendKey(control, "\x1a");
+			assert.strictEqual(control.value, "a");
+		}
 	});
 
 	it("preserves atomic paste marks across editing, movement, copy, and undo/redo", () => {

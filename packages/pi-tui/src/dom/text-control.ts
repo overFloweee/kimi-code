@@ -801,11 +801,15 @@ export abstract class TextControl extends Element {
 		const data = event.sequence;
 		const kb = getKeybindings();
 
-		if (kb.matches(data, "tui.editor.undo")) {
+		if (kb.matches(data, "tui.editor.undo") || matchesKey(data, "super+z") || matchesKey(data, "alt+z")) {
 			this.undo();
 			return true;
 		}
-		if (kb.matches(data, "tui.editor.redo")) {
+		if (
+			kb.matches(data, "tui.editor.redo") ||
+			matchesKey(data, "super+shift+z") ||
+			matchesKey(data, "alt+shift+z")
+		) {
 			this.redo();
 			return true;
 		}
