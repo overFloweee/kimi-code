@@ -1297,13 +1297,13 @@ export abstract class TextControl extends Element {
 	private insertTextByUser(text: string, coalesceWord: boolean): void {
 		const s = this.selectionStart;
 		const e = this.selectionEnd;
-		const isWordPiece = coalesceWord && !hasWhitespaceText(text);
-		if (s !== e || !isWordPiece || this.lastEditKind !== "word") {
-			this.pushUndoSnapshot();
-		} else {
+		// Whitespace starts an undo step and the word after it joins that step, so one undo removes both.
+		if (coalesceWord && s === e && this.lastEditKind === "word" && !hasWhitespaceText(text)) {
 			this.redoStack.length = 0;
+		} else {
+			this.pushUndoSnapshot();
 		}
-		this.lastEditKind = isWordPiece ? "word" : null;
+		this.lastEditKind = coalesceWord ? "word" : null;
 		this.preferredColumn = null;
 		this.applySplice(s, e, text);
 		this.anchorOffset = s + text.length;

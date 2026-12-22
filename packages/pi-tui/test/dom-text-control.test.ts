@@ -126,6 +126,72 @@ describe("DOM Input and TextArea", () => {
 		}
 	});
 
+	it("undoes one word at a time with the space before it, and redoes the same steps", () => {
+		const env = createTestEnv(30, 4);
+		const area = new TextArea();
+		env.document.root.append(area);
+		const type = (text: string) => {
+			for (const ch of text) env.sendKey(area, ch);
+		};
+		const steps = (run: () => boolean) => {
+			const values: string[] = [];
+			while (run()) values.push(area.value);
+			return values;
+		};
+
+		type("one two three");
+		assert.deepStrictEqual(steps(() => area.undo()), ["one two", "one", ""]);
+		assert.deepStrictEqual(steps(() => area.redo()), ["one", "one two", "one two three"]);
+
+		area.value = "";
+		type("a  b");
+		assert.deepStrictEqual(steps(() => area.undo()), ["a ", "a", ""]);
+
+		area.value = "";
+		type("one two");
+		env.sendPaste(area, " pasted text");
+		type("x y");
+		env.sendKey(area, "\r");
+		type("z");
+		env.sendKey(area, "\x7f");
+		type("w");
+		assert.deepStrictEqual(steps(() => area.undo()), [
+			"one two pasted textx y\n",
+			"one two pasted textx y\nz",
+			"one two pasted textx y\n",
+			"one two pasted textx y",
+			"one two pasted textx",
+			"one two pasted text",
+			"one two",
+			"one",
+			"",
+		]);
+
+		area.value = "";
+		type("one two");
+		area.setSelectionRange(4, 7);
+		type("2 three");
+		assert.deepStrictEqual(steps(() => area.undo()), ["one 2", "one two", "one", ""]);
+	});
+
+	it("clears the undo history and sends no input event when value is assigned", () => {
+		const env = createTestEnv(30, 4);
+		const input = new Input();
+		env.document.root.append(input);
+		let inputEvents = 0;
+		input.addEventListener("input", () => inputEvents++);
+		for (const ch of "alpha beta") env.sendKey(input, ch);
+		assert.strictEqual(inputEvents, 10);
+		input.undo();
+		assert.strictEqual(inputEvents, 11);
+
+		input.value = "reset\nline";
+		assert.strictEqual(input.value, "resetline");
+		assert.strictEqual(inputEvents, 11);
+		assert.strictEqual(input.undo(), false);
+		assert.strictEqual(input.redo(), false);
+	});
+
 	it("preserves atomic paste marks across editing, movement, copy, and undo/redo", () => {
 		const env = createTestEnv(40, 6);
 		const area = new TextArea();
