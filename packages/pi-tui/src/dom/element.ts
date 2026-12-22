@@ -922,6 +922,10 @@ export abstract class Element {
 		invalidateLayout(this)?.requestRender();
 	}
 
+	/**
+	 * Whether the element can have the focus, as tabindex="-1" makes it in a browser: a press on it, or in it on
+	 * something that is not focusable, gives it the focus. An Input, a TextArea and a Dialog are from the start.
+	 */
 	get focusable(): boolean {
 		return this[layoutSymbol].focusable;
 	}
@@ -933,6 +937,10 @@ export abstract class Element {
 		if (!focusable && this.isFocused) this.blur();
 	}
 
+	/**
+	 * Whether a Dialog or a Popover gives the element the focus when it opens. Without one, a Dialog gives it to its
+	 * first focusable element, and a Popover does not move it. Unlike in a browser, it does nothing outside of those.
+	 */
 	get autoFocus(): boolean {
 		return this[layoutSymbol].autoFocus;
 	}
@@ -941,6 +949,7 @@ export abstract class Element {
 		this[layoutSymbol].autoFocus = autoFocus;
 	}
 
+	/** Whether the element itself has the focus, as document.activeElement === element says in a browser. */
 	get isFocused(): boolean {
 		return rootOf(this)[layoutSymbol].extras?.activeElement === this;
 	}
@@ -953,6 +962,10 @@ export abstract class Element {
 		return this.contains(rootOf(this)[layoutSymbol].extras?.activeElement ?? null);
 	}
 
+	/**
+	 * Gives the element the focus: keys and pastes go to it. Does nothing while it is not focusable, not shown, or under
+	 * an open modal dialog. Unlike in a browser, it does not scroll the element into view.
+	 */
 	focus(): void {
 		if (!canFocusElement(this)) return;
 		const root = rootOf(this);
@@ -972,6 +985,7 @@ export abstract class Element {
 		}
 	}
 
+	/** Takes the focus from the element, if it has it. Nothing in the document has it then. */
 	blur(): void {
 		const root = rootOf(this);
 		if (root[layoutSymbol].extras?.activeElement !== this) return;

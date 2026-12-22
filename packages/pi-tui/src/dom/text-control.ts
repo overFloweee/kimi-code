@@ -53,9 +53,16 @@ export const wheelScrollSymbol = Symbol("pi-tui.dom.textControl.wheelScroll");
 export const userScrollSymbol = Symbol("pi-tui.dom.textControl.userScroll");
 
 export interface TextControlStyle extends BoxStyle, CharStyle {
+	/** The color of the placeholder. Without one it is drawn in the text color, dimmed. */
 	placeholderColor?: StyleColor;
+	/** The color of ghostText. Without one it is drawn in the text color, dimmed. */
 	ghostTextColor?: StyleColor;
+	/**
+	 * The scroll bar of a TextArea. "auto", the default, gives it a column while the text is taller than the control.
+	 * "thin" keeps no room and draws only the thumb, as in a ScrollView. "none" draws no bar. An Input never has one.
+	 */
 	scrollbarWidth?: "auto" | "thin" | "none";
+	/** Whether a turn of the wheel that the control cannot scroll by goes on to the views around it, as in a ScrollView. */
 	overscrollBehavior?: "auto" | "contain";
 }
 
@@ -68,23 +75,40 @@ export interface OpaqueRange {
 }
 
 export interface TextControlEventMap<TSelf = TextControl> extends ElementEventMap<TSelf> {
+	/** Sent after a key, a paste, a cut, undo() or redo() changed the text, not after code set it. Bubbles. */
 	input: TuiEvent<TSelf, TSelf>;
+	/**
+	 * Sent when a TextArea scrolled by the wheel, its scroll bar or a drag, or to keep the caret in view. Unlike in a
+	 * browser, assigning scrollTop sends none, and an Input sends none. Does not bubble.
+	 */
 	scroll: TuiEvent<TSelf, TSelf>;
 }
 
+/**
+ * A stretch of a TextArea's text with a style or a behavior of its own, such as a placeholder for pasted text. A
+ * browser's textarea has none. It moves with the text around it. An edit that touches an atomic mark removes it, and
+ * undo brings it back. A mark object does not change: read `marks` again after an edit.
+ */
 export interface TextAreaMark {
 	readonly id: string;
+	/** Offsets into `value`: from `start` up to, not including, `end`. */
 	readonly start: number;
 	readonly end: number;
+	/** Whether the caret, a deletion and a selection take the marked text as one character. */
 	readonly atomic: boolean;
+	/** Drawn over the control's own style. */
 	readonly style?: CharStyle;
+	/** What getExpandedValue(), copy and cut give in place of the marked text. */
 	readonly expandedText?: string;
 }
 
+/** A mark to add; see TextAreaMark. */
 export interface TextAreaMarkInit {
+	/** Replaces the mark that has the same id. Without one the mark gets an id of its own. */
 	id?: string;
 	start: number;
 	end: number;
+	/** Defaults to false. */
 	atomic?: boolean;
 	style?: CharStyle;
 	expandedText?: string;
@@ -539,6 +563,13 @@ function finiteInt(value: number, fallback: number): number {
 	return Math.floor(value);
 }
 
+/**
+ * What Input and TextArea share: editable text with a caret, a selection and an undo history. It takes the focus on a
+ * press, and edits its text by the keys, pastes and drags that no listener cancelled.
+ *
+ * Offsets count UTF-16 code units of `value`, as in a browser. The caret and the ends of the selection never stand
+ * inside a character or an atomic mark. Sizes and scroll positions are in cells.
+ */
 export abstract class TextControl extends Element {
 	declare readonly style: TextControlStyle;
 	/** @internal */
@@ -591,6 +622,10 @@ export abstract class TextControl extends Element {
 	protected abstract isSingleLine(): boolean;
 	protected abstract isPassword(): boolean;
 
+	/**
+	 * The text. Assigning it puts the caret at the end, clears the undo history and a TextArea's marks, and sends no
+	 * input event. Control characters are dropped, and in an Input newlines too.
+	 */
 	get value(): string {
 		return this.rawValue;
 	}
@@ -612,6 +647,7 @@ export abstract class TextControl extends Element {
 		else hostOf(this)?.requestRender();
 	}
 
+	/** Shown while the value is empty. */
 	get placeholder(): string {
 		return this.currentPlaceholder;
 	}
@@ -622,6 +658,11 @@ export abstract class TextControl extends Element {
 		invalidateLayout(this)?.requestRender();
 	}
 
+	/**
+	 * Suggested text drawn after the caret, while the caret is at the end of its row and nothing is selected. A browser
+	 * has nothing like it. It is not part of the value, and only its first line shows. In an empty control it replaces
+	 * the placeholder while the control has the focus.
+	 */
 	get ghostText(): string {
 		return this.currentGhostText;
 	}
@@ -632,14 +673,17 @@ export abstract class TextControl extends Element {
 		hostOf(this)?.requestRender();
 	}
 
+	/** Where the selection starts, or the caret. Unlike in a browser it is read-only: use setSelectionRange(). */
 	get selectionStart(): number {
 		return Math.min(this.anchorOffset, this.focusOffset);
 	}
 
+	/** Where the selection ends, or the caret. Read-only, as selectionStart is. */
 	get selectionEnd(): number {
 		return Math.max(this.anchorOffset, this.focusOffset);
 	}
 
+	/** The rows a TextArea is scrolled by. The next layout brings what is set into range. */
 	get scrollTop(): number {
 		return this.currentScrollTop;
 	}
@@ -652,6 +696,7 @@ export abstract class TextControl extends Element {
 		invalidateLayout(this)?.requestRender();
 	}
 
+	/** The columns an Input is scrolled by. A TextArea wraps its lines and does not scroll sideways. */
 	get scrollLeft(): number {
 		return this.currentScrollLeft;
 	}
@@ -664,22 +709,30 @@ export abstract class TextControl extends Element {
 		invalidateLayout(this)?.requestRender();
 	}
 
+	/** The rows of the text, padding included, as of the last layout. */
 	get scrollHeight(): number {
 		return Math.max(0, this[scrollMetricsSymbol].contentHeight - this.borderRows());
 	}
 
+	/** The columns of the widest row of the text, padding included, as of the last layout. */
 	get scrollWidth(): number {
 		return Math.max(0, this[scrollMetricsSymbol].contentWidth - this.borderColumns());
 	}
 
+	/** The rows inside the border, as of the last layout. */
 	get clientHeight(): number {
 		return Math.max(0, this[scrollMetricsSymbol].viewportHeight - this.borderRows());
 	}
 
+	/** The columns inside the border, less the one a scroll bar takes, as of the last layout. */
 	get clientWidth(): number {
 		return Math.max(0, this[scrollMetricsSymbol].viewportWidth - this.borderColumns());
 	}
 
+	/**
+	 * Selects the text between two offsets and scrolls its end into view; equal offsets place the caret. Unlike in a
+	 * browser, a start after the end selects the text between them too, and there is no direction to give.
+	 */
 	setSelectionRange(start: number, end: number): void {
 		const safeStart = finiteInt(start, this.selectionStart);
 		const safeEnd = finiteInt(end, safeStart);
@@ -699,6 +752,11 @@ export abstract class TextControl extends Element {
 		hostOf(this)?.requestRender();
 	}
 
+	/**
+	 * Replaces the text between two offsets, or the selection without them. `selectMode` says what is selected then: the
+	 * new text, the caret before or after it, or, by default, what was selected before. Sends no input event. Unlike in
+	 * a browser, undo() takes it back.
+	 */
 	setRangeText(
 		replacement: string,
 		start?: number,
@@ -832,6 +890,10 @@ export abstract class TextControl extends Element {
 		};
 	}
 
+	/**
+	 * Takes back the last step of editing, and returns whether there was one. A word and the space before it are one
+	 * step, and so is each paste, newline, deletion and setRangeText(). A browser has no such method on its inputs.
+	 */
 	undo(): boolean {
 		const snapshot = this.undoStack.pop();
 		if (!snapshot) return false;
@@ -842,6 +904,7 @@ export abstract class TextControl extends Element {
 		return true;
 	}
 
+	/** Does again what undo() took back last, and returns whether there was something. */
 	redo(): boolean {
 		const snapshot = this.redoStack.pop();
 		if (!snapshot) return false;
@@ -1924,9 +1987,11 @@ export abstract class TextControl extends Element {
 	}
 }
 
+/** A field for one line of text, which scrolls sideways when the text is longer. Enter does nothing in it. */
 export class Input extends TextControl {
 	private currentType: "text" | "password" = "text";
 
+	/** "password" shows a • for each character, and keeps the text from being copied or cut. */
 	get type(): "text" | "password" {
 		return this.currentType;
 	}
@@ -1948,13 +2013,22 @@ export class Input extends TextControl {
 	}
 }
 
+/**
+ * A field for text of any number of lines, which wraps and scrolls up and down. Without a height it is as tall as its
+ * text, unlike in a browser. Enter adds a newline. A submit key is up to a keydown listener that calls preventDefault().
+ */
 export class TextArea extends TextControl {
 	private nextMarkCounter = 0;
 
+	/** The marks in the text, by where they start. Assigning `value` clears them. */
 	get marks(): readonly TextAreaMark[] {
 		return this.markList;
 	}
 
+	/**
+	 * Marks a stretch of the text, and returns the mark. It widens to whole characters, and one over no text is not
+	 * added. An atomic mark replaces the atomic marks it overlaps.
+	 */
 	addMark(init: TextAreaMarkInit): TextAreaMark {
 		const len = this.rawValue.length;
 		const a = finiteInt(init.start, 0);
@@ -1991,6 +2065,7 @@ export class TextArea extends TextControl {
 		return mark;
 	}
 
+	/** Removes a mark and keeps its text. Returns whether the mark was there. */
 	removeMark(markOrId: TextAreaMark | string): boolean {
 		const id = typeof markOrId === "string" ? markOrId : markOrId.id;
 		const index = this.markList.findIndex((entry) => entry.id === id);
@@ -2001,6 +2076,7 @@ export class TextArea extends TextControl {
 		return true;
 	}
 
+	/** The text between two offsets, by default all of it, with the expandedText of each mark that is wholly in it. */
 	getExpandedValue(start = 0, end = this.rawValue.length): string {
 		const len = this.rawValue.length;
 		const a = finiteInt(start, 0);
