@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick, ref } from 'vue';
 
 import {
@@ -145,5 +145,88 @@ describe('useComposerAutoFocus', () => {
     h.sessionId.value = 's2';
     await nextTick();
     expect(docked.handle.focus).not.toHaveBeenCalled();
+  });
+
+  describe('when the composer cannot be focused immediately', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('focuses the composer on later session switches after visiting a session whose composer could not be focused', async () => {
+      const h = setup();
+      const composer = makeComposer();
+      h.docked.value = composer.handle;
+
+      composer.setDisabled(true);
+      h.sessionId.value = 's-hidden';
+      await nextTick();
+      expect(activeElement).toBeNull();
+
+      composer.setDisabled(false);
+      h.sessionId.value = 's-next';
+      await nextTick();
+      expect(activeElement).toBe(composer.el);
+    });
+
+    it('focuses the composer once it becomes visible after switching sessions and stops retrying once focused', async () => {
+      vi.useFakeTimers();
+      const h = setup();
+      const composer = makeComposer();
+      composer.setDisabled(true);
+      h.docked.value = composer.handle;
+
+      h.sessionId.value = 's2';
+      await nextTick();
+      expect(activeElement).toBeNull();
+
+      composer.setDisabled(false);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(activeElement).toBe(composer.el);
+
+      composer.handle.focus.mockClear();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(composer.handle.focus).not.toHaveBeenCalled();
+    });
+
+    it('does not steal focus from another text-entry element focused while retries are pending', async () => {
+      vi.useFakeTimers();
+      const h = setup();
+      const composer = makeComposer();
+      composer.setDisabled(true);
+      h.docked.value = composer.handle;
+
+      h.sessionId.value = 's2';
+      await nextTick();
+      const attemptsBeforeRetry = composer.handle.focus.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(120);
+      expect(composer.handle.focus.mock.calls.length).toBeGreaterThan(attemptsBeforeRetry);
+
+      composer.handle.focus.mockClear();
+      composer.setDisabled(false);
+      activeElement = fakeElement('INPUT');
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(composer.handle.focus).not.toHaveBeenCalled();
+      expect(activeElement?.tagName).toBe('INPUT');
+    });
+
+    it('stops retrying after a bounded number of attempts when the composer stays unfocusable', async () => {
+      vi.useFakeTimers();
+      const h = setup();
+      const composer = makeComposer();
+      composer.setDisabled(true);
+      h.docked.value = composer.handle;
+
+      h.sessionId.value = 's2';
+      await nextTick();
+      await vi.advanceTimersByTimeAsync(5000);
+      const attemptsAtGiveUp = composer.handle.focus.mock.calls.length;
+      expect(attemptsAtGiveUp).toBeGreaterThan(1);
+      expect(attemptsAtGiveUp).toBeLessThan(50);
+
+      composer.setDisabled(false);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(composer.handle.focus.mock.calls.length).toBe(attemptsAtGiveUp);
+      expect(activeElement).toBeNull();
+    });
   });
 });
