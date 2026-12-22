@@ -2,4 +2,4 @@
 "@moonshot-ai/pi-tui": minor
 ---
 
-Add DOM element focus management, keyboard and paste events, automatic overlay focus restoration, symmetric undo/redo bindings, and native `Input` and `TextArea` text controls. Upgrade the DOM transcript search bar to a native `Input` and restore standard top-layer stacking and modal `inert` behavior while a modal `Dialog` is open.
+Add focus, keyboard and paste events, and native `Input` and `TextArea` text controls to the DOM elements. An open modal `Dialog` makes everything under it inert, the transcript search included.
