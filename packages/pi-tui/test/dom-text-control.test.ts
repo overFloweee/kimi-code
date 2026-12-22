@@ -874,7 +874,7 @@ describe("Selecting in an Input or TextArea with the mouse", () => {
 	});
 });
 
-describe("Moving over an atomic mark that wraps in a TextArea", () => {
+describe("Up, Down and clicks in the wrapped text of a TextArea", () => {
 	const UP = "\x1b[A";
 	const DOWN = "\x1b[B";
 	const PAGE_UP = "\x1b[5~";
@@ -883,13 +883,15 @@ describe("Moving over an atomic mark that wraps in a TextArea", () => {
 	beforeEach(() => mock.timers.enable({ apis: ["Date"] }));
 	afterEach(() => mock.timers.reset());
 
-	/** A TextArea with room for 19 columns of text; the brackets in `value` are an atomic mark. */
-	function mount(value: string, height = 9) {
-		const env = createTestEnv(20, 9);
+	/** A TextArea whose text gets one column less than `width`; each pair of brackets in `value` is an atomic mark. */
+	function mount(value: string, height = 9, width = 20) {
+		const env = createTestEnv(width, 9);
 		const area = new TextArea();
 		Object.assign(area.style, { height, scrollbarWidth: "none" });
 		area.value = value;
-		area.addMark({ start: value.indexOf("["), end: value.indexOf("]") + 1, atomic: true });
+		for (const { index, 0: text } of value.matchAll(/\[.*?\]/g)) {
+			area.addMark({ start: index, end: index + text.length, atomic: true });
+		}
 		env.document.root.append(area);
 		area.focus();
 		env.render();
@@ -925,7 +927,7 @@ describe("Moving over an atomic mark that wraps in a TextArea", () => {
 	const WHOLE_TEXT = "[0123456789012345678901234]";
 	const TO_ROW_END = `[${"0".repeat(36)}]tail`;
 
-	it("goes on with every Up and Down, and comes back to the column it left", () => {
+	it("goes on over a mark that wraps with every Up and Down, and comes back to the column it left", () => {
 		assert.deepStrictEqual(mount(TWO_ROWS).env.render().slice(0, 5), [
 			"top row of text!",
 			"xx",
@@ -959,7 +961,7 @@ describe("Moving over an atomic mark that wraps in a TextArea", () => {
 		}
 	});
 
-	it("goes on with PageUp and PageDown, and selects over the mark with Shift", () => {
+	it("goes on over a mark that wraps with PageUp and PageDown, and selects over it with Shift", () => {
 		assert.deepStrictEqual(mount(THREE_ROWS, 3).press(PAGE_DOWN, 17), [17, 69, 75, 92]);
 		assert.deepStrictEqual(mount(THREE_ROWS, 3).press(PAGE_UP, 90), [90, 20, 15, 0]);
 
@@ -1012,25 +1014,74 @@ describe("Moving over an atomic mark that wraps in a TextArea", () => {
 		}
 	});
 
-	it("gets on in the direction of the key from anywhere in random text", () => {
+	it("stays on the row it comes to where that row ends in a wide character or an atomic mark", () => {
+		const WIDE = "你好世界xyzabcde";
+		const MARK = "abc[123]defghijk";
+		assert.deepStrictEqual(mount(WIDE, 9, 9).env.render().slice(0, 3), ["你好世界", "xyzabcde", ""]);
+		assert.deepStrictEqual(mount(MARK, 9, 9).env.render().slice(0, 3), ["abc[123]", "defghijk", ""]);
+		for (const [value, key, trail] of [
+			[WIDE, UP, [11, 3, 0]],
+			[WIDE, UP, [12, 3, 0]],
+			[WIDE, DOWN, [3, 10, 12]],
+			[MARK, UP, [15, 3, 0]],
+			[MARK, UP, [14, 3, 0]],
+			[MARK, DOWN, [3, 11, 16]],
+			["abcdefgh你好世界xyz", DOWN, [7, 11, 15]],
+			["abcdefghabc[123]xyz", DOWN, [7, 11, 19]],
+			["👍👍👍👍xyzabcde", UP, [15, 6, 0]],
+		] as const) {
+			assert.deepStrictEqual(mount(value, 9, 9).press(key, trail[0]), trail, `${JSON.stringify(key)} in ${value}`);
+		}
+		assert.deepStrictEqual(mount(`${WIDE}xyzabcde`, 3, 9).press(PAGE_UP, 19), [19, 3, 0]);
+		assert.deepStrictEqual(mount(`${MARK}xyzabcde`, 3, 9).press(PAGE_UP, 23), [23, 3, 0]);
+
+		for (const value of [WIDE, MARK]) {
+			const { env, area, click } = mount(value, 9, 9);
+			for (const x of [6, 7, 8]) assert.deepStrictEqual(click(x, 0), { offset: 3, row: 0 }, `(${x}, 0) in ${value}`);
+			const column7 = value.length - 1;
+			area.setSelectionRange(column7, column7);
+			env.sendKey(area, UP);
+			env.sendKey(area, DOWN);
+			assert.strictEqual(area.selectionStart, column7);
+		}
+	});
+
+	it("gets on in the direction of the key, and puts the caret on the clicked row, anywhere in random text", () => {
 		let seed = 1;
 		const random = (below: number) => {
 			seed = (seed * 48271) % 2147483647;
 			return seed % below;
 		};
-		const text = () => Array.from({ length: random(40) }, () => "ab  \n"[random(5)]).join("");
-		for (let round = 0; round < 300; round++) {
-			const value = `${text()}[${"0".repeat(19 + random(50))}]${text()}`;
-			const { env, area } = mount(value, 4);
+		const pieces = ["a", "b", " ", " ", "\n", "汉", "字", "，", "👍🏽", "👨‍👩‍👧", "e\u0301", "\u0301", "\t"];
+		const text = () => Array.from({ length: random(30) }, () => pieces[random(pieces.length)]).join("");
+		const mark = () => `[${"0".repeat(random(3) === 0 ? 20 + random(40) : random(8))}]`;
+		for (let round = 0; round < 150; round++) {
+			const value = Array.from({ length: 1 + random(3) }, () => text() + mark()).join("") + text();
+			const width = 4 + random(17);
+			const { env, area, click } = mount(value, 4, width);
+			const rowOf = (offset: number) =>
+				area.createValueRange(offset, offset).getBoundingClientRect().y + area.scrollTop;
+			const place = (offset: number) => {
+				area.setSelectionRange(offset, offset);
+				return area.selectionStart;
+			};
+			const rowsWithCaret = new Set(Array.from({ length: value.length + 1 }, (_, offset) => rowOf(place(offset))));
 			for (let step = 0; step < 30; step++) {
-				if (random(8) === 0) area.setSelectionRange(random(value.length + 1), random(value.length + 1));
-				const before = area.selectionStart;
-				area.setSelectionRange(before, before);
+				const before = random(4) === 0 ? place(random(value.length + 1)) : area.selectionStart;
 				const key = [UP, DOWN, PAGE_UP, PAGE_DOWN][random(4)]!;
 				env.sendKey(area, key);
 				const after = area.selectionStart;
 				const moved = key === UP || key === PAGE_UP ? after < before || before === 0 : after > before || before === value.length;
 				assert.ok(moved, `${JSON.stringify(key)} went from ${before} to ${after} in ${JSON.stringify(value)}`);
+
+				env.render();
+				const [x, y] = [random(width), random(4)];
+				const row = Math.min(area.scrollHeight - 1, area.scrollTop + y);
+				const { offset } = click(x, y);
+				// A row in the middle of a mark that wraps has no place for the caret.
+				if (rowsWithCaret.has(row)) {
+					assert.strictEqual(rowOf(offset), row, `a click at (${x}, row ${row}) in ${JSON.stringify(value)}`);
+				}
 			}
 		}
 	});

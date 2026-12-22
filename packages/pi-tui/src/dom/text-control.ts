@@ -505,17 +505,16 @@ function unitInRow(
 }
 
 /**
- * The end of a character or an atomic mark that the caret goes to from a cell of a row: the nearer one, or for a mark
- * that wraps the one the caret is drawn at on that row. On a row that has neither, Up and Down go on to the end in
- * their `direction`, or the caret would come back to where it was.
+ * The end of a character or an atomic mark that the caret goes to from a cell of a row: the nearer one of those that the
+ * caret is drawn at on that row. In the middle of a mark that wraps, a row has neither, and Up and Down go on to the end
+ * in their `direction`, or the caret would come back to where it was.
  */
 function caretStop(row: VisualRow, unit: OffsetRange, nearEnd: boolean, direction: number): number {
-	if (unit.start < row.start || unit.end > row.end) {
-		if (unit.start >= row.start) return unit.start;
-		// After the last character of a row that wraps, the caret is drawn on the next row.
-		if (unit.end < row.end || (unit.end === row.end && row.hardBreak)) return unit.end;
-		if (direction !== 0) return direction < 0 ? unit.start : unit.end;
-	}
+	const startsHere = unit.start >= row.start;
+	// After the last character of a row that wraps, the caret is drawn on the next row.
+	const endsHere = unit.end < row.end || (unit.end === row.end && row.hardBreak);
+	if (startsHere !== endsHere) return startsHere ? unit.start : unit.end;
+	if (!startsHere && direction !== 0) return direction < 0 ? unit.start : unit.end;
 	return nearEnd ? unit.end : unit.start;
 }
 
