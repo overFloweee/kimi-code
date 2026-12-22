@@ -19,6 +19,7 @@ import type { StyleColor } from "./color.ts";
 import {
 	type BoxStyle,
 	bordersOf,
+	boxAround,
 	type CanvasHooks,
 	type CharStyle,
 	dispatchEvent,
@@ -56,6 +57,14 @@ export interface TextControlStyle extends BoxStyle, CharStyle {
 	ghostTextColor?: StyleColor;
 	scrollbarWidth?: "auto" | "thin" | "none";
 	overscrollBehavior?: "auto" | "contain";
+}
+
+/** Where a stretch of a control's text is on the screen; see TextControl.createValueRange(). */
+export interface OpaqueRange {
+	/** One rect for each row the text takes, in screen cells and one row high. Empty when the range covers no text. */
+	getClientRects(): readonly Rect[];
+	/** The smallest box around the text. A range without text has a box of width 0 where the caret would be. */
+	getBoundingClientRect(): Rect;
 }
 
 export interface TextControlEventMap<TSelf = TextControl> extends ElementEventMap<TSelf> {
@@ -729,6 +738,79 @@ export abstract class TextControl extends Element {
 
 		this.ensureCaretVisible();
 		invalidateLayout(this)?.requestRender();
+	}
+
+	/**
+	 * A range over `value` from `start` to `end`, to ask where that text is, as a browser's createValueRange() gives.
+	 * Fractions are dropped, and an end before the start gives an empty range at the start. Throws a RangeError for an
+	 * offset below 0 or past the end of the value. A password counts as the characters it shows.
+	 *
+	 * Text scrolled out of the control still has a position, outside the control's box. While the control is hidden or
+	 * not laid out, the range has no rects and a box of zeros.
+	 *
+	 * It differs from a browser in two ways. An empty range where a line wraps, or after a newline at the end, is at the
+	 * cell where the caret is drawn, not at the end of the row before. And the range keeps its offsets when the text
+	 * changes: it reads the text and the layout each time it is asked, so make a new one after an edit.
+	 */
+	createValueRange(start: number, end: number): OpaqueRange {
+		const from = this.checkedOffset(start);
+		const to = this.checkedOffset(end);
+		return {
+			getClientRects: () => this.textRects(from, to),
+			getBoundingClientRect: () => boxAround(this.textRects(from, to)) ?? this.caretBox(from),
+		};
+	}
+
+	private checkedOffset(offset: number): number {
+		const whole = Math.trunc(offset) || 0;
+		if (whole < 0 || whole > this.rawValue.length) {
+			throw new RangeError(`Offset ${offset} is outside the value, which has ${this.rawValue.length} characters`);
+		}
+		return whole;
+	}
+
+	private textRects(from: number, to: number): Rect[] {
+		if (from >= to || this.getClientRects().length === 0) return [];
+		const content = this.contentBox();
+		const { rows, graphemes } = this.getLayout(this.wrapWidthFor(content.width));
+		const rects: Rect[] = [];
+		for (let line = 0; line < rows.length && rows[line]!.start < to; line++) {
+			const row = rows[line]!;
+			if (row.end <= from) continue;
+			let left = -1;
+			let right = 0;
+			let x = 0;
+			for (let idx = findGraphemeIndex(graphemes, row.start); idx < graphemes.length; idx++) {
+				const g = graphemes[idx]!;
+				if (g.start >= row.end) break;
+				if (g.start < to && g.end > from && g.width > 0) {
+					if (left < 0) left = x;
+					right = x + g.width;
+				}
+				x += g.width;
+			}
+			if (left < 0) continue;
+			rects.push({
+				x: content.x + left - this.currentScrollLeft,
+				y: content.y + line - this.currentScrollTop,
+				width: right - left,
+				height: 1,
+			});
+		}
+		return rects;
+	}
+
+	private caretBox(offset: number): Rect {
+		if (this.getClientRects().length === 0) return { x: 0, y: 0, width: 0, height: 0 };
+		const content = this.contentBox();
+		const { line, column } = positionInLayout(this.getLayout(this.wrapWidthFor(content.width)), offset);
+		const shownColumn = this.isSingleLine() ? column : Math.min(column, this.caretAreaWidth(content.width) - 1);
+		return {
+			x: content.x + shownColumn - this.currentScrollLeft,
+			y: content.y + line - this.currentScrollTop,
+			width: 0,
+			height: 1,
+		};
 	}
 
 	undo(): boolean {
@@ -1437,27 +1519,33 @@ export abstract class TextControl extends Element {
 	}
 
 	private offsetFromScreen(screenX: number, screenY: number, autoScroll: boolean): number {
-		const boxRect = this.getBoundingClientRect();
-		const insets = insetsOf(this[layoutSymbol].style);
-		const metrics = this[scrollMetricsSymbol];
-		const innerWidth = Math.max(1, metrics.viewportWidth - insets.left - insets.right);
-		const innerHeight = Math.max(1, metrics.viewportHeight - insets.top - insets.bottom);
-		const contentLeft = boxRect.x + insets.left;
-		const contentTop = boxRect.y + insets.top;
-
+		const content = this.contentBox();
 		if (autoScroll && !this.isSingleLine()) {
-			if (screenY < contentTop && this.currentScrollTop > 0) {
+			if (screenY < content.y && this.currentScrollTop > 0) {
 				this[userScrollSymbol](this.currentScrollTop - 1);
-			} else if (screenY >= contentTop + innerHeight) {
+			} else if (screenY >= content.y + content.height) {
 				this[userScrollSymbol](this.currentScrollTop + 1);
 			}
 		}
 
-		const layout = this.getLayout(this.wrapWidthFor(innerWidth));
-		const relRow = Math.max(0, Math.min(innerHeight - 1, screenY - contentTop));
+		const layout = this.getLayout(this.wrapWidthFor(content.width));
+		const relRow = Math.max(0, Math.min(content.height - 1, screenY - content.y));
 		const visualRow = this.isSingleLine() ? 0 : this.currentScrollTop + relRow;
-		const visualCol = Math.max(0, this.currentScrollLeft + (screenX - contentLeft));
+		const visualCol = Math.max(0, this.currentScrollLeft + (screenX - content.x));
 		return offsetInLayout(layout, visualRow, visualCol, this.markList);
+	}
+
+	/** The text's area in screen cells as of the last layout: the control's box less its border, padding and scroll bar. */
+	private contentBox(): Rect {
+		const { x, y } = this.getBoundingClientRect();
+		const insets = insetsOf(this[layoutSymbol].style);
+		const { viewportWidth, viewportHeight } = this[scrollMetricsSymbol];
+		return {
+			x: x + insets.left,
+			y: y + insets.top,
+			width: Math.max(1, viewportWidth - insets.left - insets.right),
+			height: Math.max(1, viewportHeight - insets.top - insets.bottom),
+		};
 	}
 
 	protected ensureCaretVisible(emitScrollEvent = true, fromLayout = false): void {
@@ -1531,6 +1619,11 @@ export abstract class TextControl extends Element {
 	private hasRightPadding(): boolean {
 		const style = this[layoutSymbol].style;
 		return insetsOf(style).right > bordersOf(style).right;
+	}
+
+	/** The columns the caret can be drawn in: past a full row it goes into the right padding. */
+	private caretAreaWidth(innerWidth: number): number {
+		return innerWidth + (!this.isSingleLine() && this.hasRightPadding() ? 1 : 0);
 	}
 
 	private wrapWidthFor(innerWidth: number): number {
@@ -1652,7 +1745,7 @@ export abstract class TextControl extends Element {
 		const caretPos = positionInLayout(layout, this.focusOffset);
 		const caretRelY = caretPos.line - this.currentScrollTop;
 		const caretRelX = caretPos.column - this.currentScrollLeft;
-		const caretAreaWidth = innerWidth + (!this.isSingleLine() && this.hasRightPadding() ? 1 : 0);
+		const caretAreaWidth = this.caretAreaWidth(innerWidth);
 		const caretVisible =
 			focused &&
 			caretRelY >= 0 &&

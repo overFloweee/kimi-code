@@ -441,3 +441,181 @@ describe("DOM Input and TextArea", () => {
 		assert.notStrictEqual(inputEnv.cursor(), null);
 	});
 });
+
+describe("TextControl.createValueRange", () => {
+	const EMPTY = { x: 0, y: 0, width: 0, height: 0 };
+
+	/** A control whose text starts at column 3, row 2, with room for `width` columns of text and the caret after them. */
+	function mount<T extends TextControl>(control: T, value: string, width: number, height: number) {
+		const env = createTestEnv(40, 12, { showHardwareCursor: false });
+		Object.assign(env.document.root.style, { paddingLeft: 2, paddingTop: 1, alignItems: "start" });
+		Object.assign(control.style, { width: width + 2, height: height + 2, borderStyle: "solid", scrollbarWidth: "none" });
+		control.value = value;
+		env.document.root.append(control);
+		control.focus();
+		env.render();
+		return env;
+	}
+
+	/** Where the text cursor is, as a box without width. */
+	const drawnCaret = (env: ReturnType<typeof createTestEnv>) => {
+		env.render();
+		const cursor = env.cursor();
+		assert.ok(cursor);
+		return { x: cursor.col, y: cursor.row, width: 0, height: 1 };
+	};
+
+	it("gives one rect for text on one row, and one for each row where it wraps or has a newline", () => {
+		const area = new TextArea();
+		mount(area, "hello world again\nend", 13, 4);
+
+		const word = area.createValueRange(1, 4);
+		assert.deepStrictEqual(word.getClientRects(), [{ x: 4, y: 2, width: 3, height: 1 }]);
+		assert.deepStrictEqual(word.getBoundingClientRect(), { x: 4, y: 2, width: 3, height: 1 });
+
+		const wrapped = area.createValueRange(6, 20);
+		assert.deepStrictEqual(wrapped.getClientRects(), [
+			{ x: 9, y: 2, width: 6, height: 1 },
+			{ x: 3, y: 3, width: 5, height: 1 },
+			{ x: 3, y: 4, width: 2, height: 1 },
+		]);
+		assert.deepStrictEqual(wrapped.getBoundingClientRect(), { x: 3, y: 2, width: 12, height: 3 });
+	});
+
+	it("counts both columns of a wide character, and a password as the characters it shows", () => {
+		const input = new Input();
+		mount(input, "a汉字b", 20, 1);
+		const range = input.createValueRange(1, 3);
+		assert.deepStrictEqual(range.getClientRects(), [{ x: 4, y: 2, width: 4, height: 1 }]);
+		input.type = "password";
+		assert.deepStrictEqual(range.getClientRects(), [{ x: 4, y: 2, width: 2, height: 1 }]);
+	});
+
+	it("gives an empty range no rects, and the caret as its box", () => {
+		const area = new TextArea();
+		const env = mount(area, "abc", 13, 2);
+		const range = area.createValueRange(2, 2);
+		assert.deepStrictEqual(range.getClientRects(), []);
+		assert.deepStrictEqual(range.getBoundingClientRect(), { x: 5, y: 2, width: 0, height: 1 });
+
+		area.value = "";
+		assert.deepStrictEqual(area.createValueRange(0, 0).getBoundingClientRect(), { x: 3, y: 2, width: 0, height: 1 });
+		assert.deepStrictEqual(area.createValueRange(0, 0).getBoundingClientRect(), drawnCaret(env));
+	});
+
+	it("puts a range over just a newline where the newline is, without width", () => {
+		const area = new TextArea();
+		mount(area, "abc\n\ndef", 13, 3);
+		const range = area.createValueRange(3, 4);
+		assert.deepStrictEqual(range.getClientRects(), []);
+		assert.deepStrictEqual(range.getBoundingClientRect(), { x: 6, y: 2, width: 0, height: 1 });
+		assert.deepStrictEqual(area.createValueRange(2, 6).getClientRects(), [
+			{ x: 5, y: 2, width: 1, height: 1 },
+			{ x: 3, y: 4, width: 1, height: 1 },
+		]);
+	});
+
+	it("still says where text is that scrolled out of the control, up, down, left and right", () => {
+		const area = new TextArea();
+		const env = mount(area, "r0\nr1\nr2\nr3\nr4\nr5", 10, 2);
+		area.scrollTop = 2;
+		env.render();
+		assert.strictEqual(area.scrollTop, 2);
+		assert.deepStrictEqual(area.createValueRange(0, 2).getClientRects(), [{ x: 3, y: 0, width: 2, height: 1 }]);
+		assert.deepStrictEqual(area.createValueRange(16, 16).getBoundingClientRect(), { x: 4, y: 5, width: 0, height: 1 });
+
+		const input = new Input();
+		const inputEnv = mount(input, "0123456789abcdefghij", 8, 1);
+		input.scrollLeft = 5;
+		inputEnv.render();
+		assert.strictEqual(input.scrollLeft, 5);
+		assert.deepStrictEqual(input.createValueRange(0, 20).getClientRects(), [{ x: -2, y: 2, width: 20, height: 1 }]);
+		assert.deepStrictEqual(input.createValueRange(2, 4).getClientRects(), [{ x: 0, y: 2, width: 2, height: 1 }]);
+		assert.deepStrictEqual(input.createValueRange(20, 20).getBoundingClientRect(), {
+			x: 18,
+			y: 2,
+			width: 0,
+			height: 1,
+		});
+	});
+
+	it("has no rects and a box of zeros while the control is hidden, not laid out, or not in a document", () => {
+		const area = new TextArea();
+		area.value = "abc";
+		const range = area.createValueRange(1, 3);
+		const caret = area.createValueRange(1, 1);
+		const assertNowhere = () => {
+			for (const each of [range, caret]) {
+				assert.deepStrictEqual(each.getClientRects(), []);
+				assert.deepStrictEqual(each.getBoundingClientRect(), EMPTY);
+			}
+		};
+		assertNowhere();
+		const env = createTestEnv(20, 3);
+		env.document.root.append(area);
+		assertNowhere();
+		env.render();
+		assert.deepStrictEqual(range.getClientRects(), [{ x: 1, y: 0, width: 2, height: 1 }]);
+		area.hidden = true;
+		assertNowhere();
+		area.hidden = false;
+		area.remove();
+		assertNowhere();
+	});
+
+	it("makes a range that ends before its start empty, drops fractions, and throws for offsets outside the value", () => {
+		const area = new TextArea();
+		mount(area, "abcdef", 13, 1);
+		const reversed = area.createValueRange(4, 1);
+		assert.deepStrictEqual(reversed.getClientRects(), []);
+		assert.deepStrictEqual(reversed.getBoundingClientRect(), { x: 7, y: 2, width: 0, height: 1 });
+		assert.deepStrictEqual(area.createValueRange(1.9, 3.9).getClientRects(), [{ x: 4, y: 2, width: 2, height: 1 }]);
+		assert.deepStrictEqual(area.createValueRange(-0.5, 6.5).getClientRects(), [{ x: 3, y: 2, width: 6, height: 1 }]);
+		for (const [start, end] of [
+			[-1, 2],
+			[0, 7],
+			[7, 7],
+			[5, -1],
+		] as const) {
+			assert.throws(() => area.createValueRange(start, end), RangeError, `${start}, ${end}`);
+		}
+	});
+
+	it("puts an empty range on the cell the caret is drawn on, where a line wraps and after a last newline", () => {
+		for (const [value, offset, expected] of [
+			["hello world again", 12, { x: 3, y: 3 }],
+			["abc\n", 4, { x: 3, y: 3 }],
+			["0123456789abc", 13, { x: 16, y: 2 }],
+		] as const) {
+			const area = new TextArea();
+			const env = mount(area, value, 14, 3);
+			area.setSelectionRange(offset, offset);
+			const box = area.createValueRange(offset, offset).getBoundingClientRect();
+			assert.deepStrictEqual(box, { ...expected, width: 0, height: 1 });
+			assert.deepStrictEqual(box, drawnCaret(env));
+		}
+
+		const narrow = new TextArea();
+		const env = createTestEnv(1, 3);
+		narrow.style.scrollbarWidth = "none";
+		narrow.value = "a";
+		env.document.root.append(narrow);
+		narrow.focus();
+		assert.deepStrictEqual(drawnCaret(env), { x: 0, y: 0, width: 0, height: 1 });
+		assert.deepStrictEqual(narrow.createValueRange(1, 1).getBoundingClientRect(), drawnCaret(env));
+	});
+
+	it("keeps its offsets when the text changes, and reads the new text and layout", () => {
+		const area = new TextArea();
+		const env = mount(area, "hello world", 20, 3);
+		const world = area.createValueRange(6, 11);
+		assert.deepStrictEqual(world.getClientRects(), [{ x: 9, y: 2, width: 5, height: 1 }]);
+		area.setRangeText(">>\n", 0, 0);
+		assert.deepStrictEqual(world.getClientRects(), [{ x: 6, y: 3, width: 5, height: 1 }]);
+		area.value = "abcdefgh";
+		assert.deepStrictEqual(world.getClientRects(), [{ x: 9, y: 2, width: 2, height: 1 }]);
+		env.document.root.style.paddingLeft = 6;
+		env.render();
+		assert.deepStrictEqual(world.getClientRects(), [{ x: 13, y: 2, width: 2, height: 1 }]);
+	});
+});

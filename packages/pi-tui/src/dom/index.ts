@@ -36,6 +36,7 @@ export { type Placement, Popover, type PopoverEventMap, type PopoverStyle, type 
 export { Span, TextBlock } from "./text.ts";
 export {
 	Input,
+	type OpaqueRange,
 	TextArea,
 	type TextAreaMark,
 	type TextAreaMarkInit,
