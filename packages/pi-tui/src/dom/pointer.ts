@@ -376,6 +376,8 @@ export class DocumentPointer {
 		if (!ends) {
 			if (this.editing?.isConnected && (input.type === "drag" || input.type === "move")) {
 				this.editing[pointerDragSymbol](input.x, input.y);
+				// As with a selection of the page, a press after a drag starts counting clicks again.
+				this.lastPress = undefined;
 			}
 			dispatchEvent(over, new TuiPointerEvent("pointermove", init, { cancelable: true }), true);
 			return route;

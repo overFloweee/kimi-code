@@ -825,6 +825,18 @@ describe("Selecting in an Input or TextArea with the mouse", () => {
 		assert.strictEqual(box.drag([5, 0], [2, 1]), area.value);
 	});
 
+	it("counts a press after a drag as the first click again", () => {
+		const area = new TextArea();
+		const box = mount(area, "hello world", 20, 1);
+		assert.strictEqual(box.drag([1, 0], [8, 0]), "ello wor");
+		mock.timers.tick(300);
+		box.click([1, 0]);
+		assert.deepStrictEqual([area.selectionStart, area.selectionEnd], [1, 1]);
+		mock.timers.tick(100);
+		box.click([1, 0]);
+		assert.strictEqual(box.selected(), "hello");
+	});
+
 	it("selects an atomic mark with a double click on any of its cells", () => {
 		const area = new TextArea();
 		const box = mount(area, "ab [paste] cd", 20, 1);
