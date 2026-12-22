@@ -11,7 +11,6 @@ import {
   wrapTextWithAnsi,
 } from '@moonshot-ai/pi-tui';
 import { DockSection, type DockLayout, type DockPart } from '#/tui/components/chrome/dock-section';
-import { normalizeCapsLockedCtrl } from '#/tui/components/editor/custom-editor';
 import { currentTheme } from '#/tui/theme';
 import { sanitizeShellOutput } from '#/tui/utils/shell-output';
 import { isSettlingClick } from '#/tui/utils/terminal-focus';
@@ -294,7 +293,7 @@ export class ApprovalPanelComponent extends DockSection implements Focusable {
 
   handleInput(data: string): void {
     this.hoverIndex = undefined;
-    if (matchesKey(normalizeCapsLockedCtrl(data), Key.ctrl('n')) && this.onFocusUpdates?.() === true) {
+    if (matchesKey(data, Key.ctrl('n')) && this.onFocusUpdates?.() === true) {
       return;
     }
 

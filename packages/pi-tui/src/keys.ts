@@ -1416,9 +1416,6 @@ export function parseKey(data: string): string | undefined {
 		if (code >= 1 && code <= 26) {
 			return `ctrl+alt+${String.fromCharCode(code + 96)}`;
 		}
-		if (code >= 65 && code <= 90) {
-			return `shift+alt+${String.fromCharCode(code + 32)}`;
-		}
 		// Legacy alt+letter/digit/symbol (ESC followed by the key)
 		const key = String.fromCharCode(code);
 		if ((code >= 97 && code <= 122) || (code >= 48 && code <= 57) || SYMBOL_KEYS.has(key)) {
@@ -1525,26 +1522,6 @@ function decodeModifyOtherKeysPrintable(data: string): string | undefined {
 
 export function decodePrintableKey(data: string): string | undefined {
 	return decodeKittyPrintable(data) ?? decodeModifyOtherKeysPrintable(data);
-}
-
-const CAPS_LOCK_CSI_U_REGEX = /^\x1b\[(\d+);(\d+)((?::\d+)*)u$/;
-
-/**
- * Rewrite Kitty CSI-u Ctrl+letter reports where Caps Lock substituted an uppercase codepoint without Shift.
- */
-export function normalizeCapsLockedCtrl(data: string): string {
-	const match = data.match(CAPS_LOCK_CSI_U_REGEX);
-	if (match === null) return data;
-	const codepoint = Number(match[1]);
-	const modifierPlus1 = Number(match[2]);
-	const tail = match[3] ?? "";
-	if (!Number.isFinite(codepoint) || !Number.isFinite(modifierPlus1)) return data;
-	const modifier = modifierPlus1 - 1;
-	if ((modifier & CAPS_LOCK_BIT) === 0) return data;
-	if ((modifier & MODIFIERS.ctrl) === 0) return data;
-	if ((modifier & MODIFIERS.shift) !== 0) return data;
-	if (codepoint < 65 || codepoint > 90) return data;
-	return `\x1b[${String(codepoint + 32)};${String((modifier & ~CAPS_LOCK_BIT) + 1)}${tail}u`;
 }
 
 export interface KeyEventInfo {
@@ -1693,6 +1670,12 @@ export function describeKeyEvent(data: string): KeyEventInfo {
 				repeat,
 			};
 		}
+	}
+
+	// Legacy Alt+Shift+letter. parseKey() leaves it out: the hosts use it to tell key presses from other input.
+	const altShifted = _kittyProtocolActive ? undefined : /^\x1b([A-Z])$/.exec(data)?.[1];
+	if (altShifted !== undefined) {
+		return { key: altShifted, shiftKey: true, altKey: true, ctrlKey: false, metaKey: false, repeat: false };
 	}
 
 	if (isPlainPrintableText(data)) {

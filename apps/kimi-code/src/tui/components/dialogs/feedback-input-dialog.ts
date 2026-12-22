@@ -15,7 +15,6 @@ import {
   type TuiMouseEvent,
   type TuiMouseEventResult,
 } from '@moonshot-ai/pi-tui';
-import { normalizeCapsLockedCtrl } from '#/tui/components/editor/custom-editor';
 import { currentTheme } from '#/tui/theme';
 import { createEditorTheme } from '#/tui/theme/pi-tui-theme';
 import { focusOnUnfocusedMouse } from '#/tui/utils/mouse-hit-test';
@@ -25,6 +24,8 @@ export type FeedbackInputDialogResult =
   | { readonly kind: 'cancel' };
 
 type FeedbackDialogField = 'content' | 'contact';
+
+const CANCEL_KEYS = [Key.escape, Key.ctrl('c'), Key.ctrl('d')] as const;
 
 interface DialogMouseLayout {
   readonly width: number;
@@ -132,33 +133,28 @@ export class FeedbackInputDialogComponent implements Component, Focusable {
   }
 
   handleInput(data: string): void {
-    const key = normalizeCapsLockedCtrl(data);
-    if (this.done || isKeyRelease(key)) return;
-    if (
-      matchesKey(key, Key.escape) ||
-      matchesKey(key, Key.ctrl('c')) ||
-      matchesKey(key, Key.ctrl('d'))
-    ) {
+    if (this.done || isKeyRelease(data)) return;
+    if (CANCEL_KEYS.some((key) => matchesKey(data, key))) {
       this.cancel();
       return;
     }
-    if (matchesKey(key, Key.tab) || matchesKey(key, Key.shift('tab'))) {
+    if (matchesKey(data, Key.tab) || matchesKey(data, Key.shift('tab'))) {
       this.activeField = this.activeField === 'content' ? 'contact' : 'content';
       return;
     }
     if (this.activeField === 'contact') {
-      if (matchesKey(key, Key.up)) {
+      if (matchesKey(data, Key.up)) {
         this.activeField = 'content';
         return;
       }
       const before = this.contactInput.getValue();
-      this.contactInput.handleInput(key);
+      this.contactInput.handleInput(data);
       if (this.contactInput.getValue() !== before) {
         this.contactError = undefined;
       }
       return;
     }
-    this.input.handleInput(key);
+    this.input.handleInput(data);
   }
 
   handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {

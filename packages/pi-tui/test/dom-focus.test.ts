@@ -288,7 +288,7 @@ describe("DOM focus and events", () => {
 		assert.strictEqual(document.activeElement, fieldB);
 	});
 
-	it("computes Element and TextBlock getClientRects for collapsed carets and wrapped ranges", () => {
+	it("reports the client rect of a TextBlock once it is laid out", () => {
 		const { document, render } = createHarness(10, 6);
 		const block = new TextBlock("alpha beta gamma");
 		document.root.append(block);
@@ -296,11 +296,6 @@ describe("DOM focus and events", () => {
 		render();
 
 		assert.deepStrictEqual(block.getClientRects(), [{ x: 0, y: 0, width: 10, height: 2 }]);
-		assert.deepStrictEqual(block.getClientRects(6, 6), [{ x: 6, y: 0, width: 1, height: 1 }]);
-		assert.deepStrictEqual(block.getClientRects(6, 16), [
-			{ x: 6, y: 0, width: 4, height: 1 },
-			{ x: 0, y: 1, width: 5, height: 1 },
-		]);
 	});
 
 	it("fires blur on element removal, ignores hidden modal dialogs, and falls back to host focus when a saved element is removed", () => {

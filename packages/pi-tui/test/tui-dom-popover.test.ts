@@ -185,6 +185,31 @@ describe("TuiDomScreen top layer", () => {
 		tui.stop();
 	});
 
+	it("sends cancel to the modal dialog on Escape, and keeps it open when a listener prevents that", async () => {
+		const tui = new TestTui(40, 12);
+		await tui.start();
+		const dialog = new Dialog();
+		dialog.append(new TextBlock("dialog body"));
+		tui.document.root.append(dialog);
+		dialog.showModal();
+		await tui.draw();
+		const events: string[] = [];
+		dialog.addEventListener("cancel", (event) => events.push(`cancel ${event.reason} open=${dialog.open}`));
+		dialog.addEventListener("close", () => events.push("close"));
+		dialog.addEventListener("cancel", (event) => event.preventDefault(), { once: true });
+
+		tui.terminal.sendInput("\x1b");
+		await tui.flush();
+		assert.strictEqual(dialog.open, true);
+		assert.deepStrictEqual(events, ["cancel escape open=true"]);
+
+		tui.terminal.sendInput("\x1b");
+		await tui.flush();
+		assert.strictEqual(dialog.open, false);
+		assert.deepStrictEqual(events, ["cancel escape open=true", "cancel escape open=true", "close"]);
+		tui.stop();
+	});
+
 	it("runs the built-in Escape chain and decodes split bracketed paste with tmux CSI-u newlines into focused TextArea", async () => {
 		const tui = new TestTui(40, 12);
 		const mounted = new Mounted();

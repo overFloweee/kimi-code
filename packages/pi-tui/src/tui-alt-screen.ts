@@ -19,7 +19,7 @@ import { AltScreenFlashContainer } from "./components/alt-screen-flash.ts";
 import { ScrollView } from "./components/scroll-view.ts";
 import type { PointerRoute } from "./dom/pointer.ts";
 import { getKeybindings } from "./keybindings.ts";
-import { isKeyRelease, matchesKey, normalizeCapsLockedCtrl } from "./keys.ts";
+import { isKeyRelease, matchesKey } from "./keys.ts";
 import {
 	getLayoutBoxesAt,
 	getScrollbarGeometry,
@@ -1169,80 +1169,79 @@ export abstract class AltScreenTuiBase extends TuiBase implements ViewportTUI {
 		}
 		if (this.isMouseSequence(data)) return { consume: true };
 
-		const keyData = normalizeCapsLockedCtrl(data);
 		const keybindings = getKeybindings();
-		const isRelease = isKeyRelease(keyData);
+		const isRelease = isKeyRelease(data);
 		// When the primary scroll view has nothing to scroll (short content, or a
 		// full-screen component mounted as the layout root), let navigation keys
 		// fall through to the focused component instead of consuming them.
 		const primaryScrollable = this.getPrimaryScrollView().canScroll;
 		if (
 			!this.isTranscriptInert() &&
-			keybindings.matches(keyData, "tui.altScreen.search") &&
+			keybindings.matches(data, "tui.altScreen.search") &&
 			(this.activeSearch || this.hasSearchableScrollView())
 		) {
 			if (!isRelease) this.toggleSearch();
 			return { consume: true };
 		}
 		if (!this.isTranscriptInert() && this.activeSearch?.box?.isFocused()) {
-			if (keybindings.matches(keyData, "tui.altScreen.searchNext")) {
+			if (keybindings.matches(data, "tui.altScreen.searchNext")) {
 				if (!isRelease) this.navigateSearch(1);
 				return { consume: true };
 			}
-			if (keybindings.matches(keyData, "tui.altScreen.searchPrevious")) {
+			if (keybindings.matches(data, "tui.altScreen.searchPrevious")) {
 				if (!isRelease) this.navigateSearch(-1);
 				return { consume: true };
 			}
 			if (
-				keybindings.matches(keyData, "tui.altScreen.searchClose") &&
-				!(this.handlesSearchCloseInKeyboardPipeline() && matchesKey(keyData, "escape"))
+				keybindings.matches(data, "tui.altScreen.searchClose") &&
+				!(this.handlesSearchCloseInKeyboardPipeline() && matchesKey(data, "escape"))
 			) {
 				if (!isRelease) this.closeSearch();
 				return { consume: true };
 			}
 		}
 		if (this.shouldDeferViewportInput()) return undefined;
-		if (primaryScrollable && keybindings.matches(keyData, "tui.altScreen.pageUp")) {
+		if (primaryScrollable && keybindings.matches(data, "tui.altScreen.pageUp")) {
 			if (!isRelease) {
 				this.scrollBy(-Math.max(1, this.getPrimaryScrollView().viewportHeight - PAGE_SCROLL_OVERLAP));
 			}
 			return { consume: true };
 		}
-		if (primaryScrollable && keybindings.matches(keyData, "tui.altScreen.pageDown")) {
+		if (primaryScrollable && keybindings.matches(data, "tui.altScreen.pageDown")) {
 			if (!isRelease) {
 				this.scrollBy(Math.max(1, this.getPrimaryScrollView().viewportHeight - PAGE_SCROLL_OVERLAP));
 			}
 			return { consume: true };
 		}
-		if (primaryScrollable && keybindings.matches(keyData, "tui.altScreen.halfPageUp")) {
+		if (primaryScrollable && keybindings.matches(data, "tui.altScreen.halfPageUp")) {
 			if (!isRelease) this.scrollBy(-Math.max(1, Math.floor(this.getPrimaryScrollView().viewportHeight / 2)));
 			return { consume: true };
 		}
-		if (primaryScrollable && keybindings.matches(keyData, "tui.altScreen.halfPageDown")) {
+		if (primaryScrollable && keybindings.matches(data, "tui.altScreen.halfPageDown")) {
 			if (!isRelease) this.scrollBy(Math.max(1, Math.floor(this.getPrimaryScrollView().viewportHeight / 2)));
 			return { consume: true };
 		}
-		if (primaryScrollable && keybindings.matches(keyData, "tui.altScreen.lineUp")) {
+		if (primaryScrollable && keybindings.matches(data, "tui.altScreen.lineUp")) {
 			if (!isRelease) this.scrollBy(-1);
 			return { consume: true };
 		}
-		if (primaryScrollable && keybindings.matches(keyData, "tui.altScreen.lineDown")) {
+		if (primaryScrollable && keybindings.matches(data, "tui.altScreen.lineDown")) {
 			if (!isRelease) this.scrollBy(1);
 			return { consume: true };
 		}
-		if (primaryScrollable && keybindings.matches(keyData, "tui.altScreen.previousPrompt")) {
+		if (primaryScrollable && keybindings.matches(data, "tui.altScreen.previousPrompt")) {
 			if (!isRelease) this.scrollToPrompt(-1);
 			return { consume: true };
 		}
-		if (primaryScrollable && keybindings.matches(keyData, "tui.altScreen.nextPrompt")) {
+		if (primaryScrollable && keybindings.matches(data, "tui.altScreen.nextPrompt")) {
 			if (!isRelease) this.scrollToPrompt(1);
 			return { consume: true };
 		}
-		if (primaryScrollable && keybindings.matches(keyData, "tui.altScreen.top")) {
+		if (primaryScrollable && keybindings.matches(data, "tui.altScreen.top")) {
 			if (!isRelease) this.scrollToTop();
 			return { consume: true };
 		}
-		if (primaryScrollable && keybindings.matches(keyData, "tui.altScreen.bottom")) {
+		if (primaryScrollable && keybindings.matches(data, "tui.altScreen.bottom")) {
 			if (!isRelease) this.scrollToBottom();
 			return { consume: true };
 		}

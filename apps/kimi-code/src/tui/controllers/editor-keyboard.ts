@@ -18,7 +18,6 @@ import {
   LLM_NOT_SET_MESSAGE,
 } from '../constant/kimi-tui';
 import { isKeyRelease, isKeyRepeat, isViewportTUI, Key, matchesKey } from '@moonshot-ai/pi-tui';
-import { normalizeCapsLockedCtrl } from '../components/editor/custom-editor';
 import { FOLLOW_UP_KEYMAP, resolveFollowUpBehavior, type FollowUpDelivery } from '../config';
 import { MEDIA_STAGING_TTL_SECONDS } from '../constant/media';
 import { formatErrorMessage } from '../utils/event-payload';
@@ -447,13 +446,12 @@ export class EditorKeyboardController {
       this.copyKeyHeld = false;
       return undefined;
     }
-    const key = normalizeCapsLockedCtrl(data);
-    if (!SELECTION_COPY_KEYS.some((copyKey) => matchesKey(key, copyKey))) return undefined;
-    if (isKeyRelease(key)) {
+    if (!SELECTION_COPY_KEYS.some((copyKey) => matchesKey(data, copyKey))) return undefined;
+    if (isKeyRelease(data)) {
       this.copyKeyHeld = false;
       return undefined;
     }
-    if (isKeyRepeat(key)) return this.copyKeyHeld ? { consume: true } : undefined;
+    if (isKeyRepeat(data)) return this.copyKeyHeld ? { consume: true } : undefined;
     this.copyKeyHeld = false;
     if (!ui.hasActiveSelection()) return undefined;
     this.clearPendingExit();

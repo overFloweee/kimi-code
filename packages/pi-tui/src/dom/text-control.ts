@@ -51,17 +51,9 @@ export const pointerReleaseSymbol = Symbol("pi-tui.dom.textControl.pointerReleas
 export const wheelScrollSymbol = Symbol("pi-tui.dom.textControl.wheelScroll");
 export const userScrollSymbol = Symbol("pi-tui.dom.textControl.userScroll");
 
-export interface CaretVisualPosition {
-	readonly line: number;
-	readonly column: number;
-	readonly lineCount: number;
-}
-
 export interface TextControlStyle extends BoxStyle, CharStyle {
 	placeholderColor?: StyleColor;
 	ghostTextColor?: StyleColor;
-	selectionColor?: StyleColor;
-	selectionBackgroundColor?: StyleColor;
 	scrollbarWidth?: "auto" | "thin" | "none";
 	overscrollBehavior?: "auto" | "contain";
 }
@@ -417,13 +409,12 @@ function findGraphemeIndex(graphemes: readonly GraphemeInfo[], offset: number): 
 	return low;
 }
 
-function positionInLayout(layout: ControlLayout, offset: number): CaretVisualPosition {
+function positionInLayout(layout: ControlLayout, offset: number): { line: number; column: number } {
 	const { rows, graphemes } = layout;
-	const lineCount = rows.length;
 	let rowIndex = 0;
-	for (let i = 0; i < lineCount; i++) {
+	for (let i = 0; i < rows.length; i++) {
 		const row = rows[i]!;
-		if (offset < row.end || (offset === row.end && (row.hardBreak || i === lineCount - 1))) {
+		if (offset < row.end || (offset === row.end && (row.hardBreak || i === rows.length - 1))) {
 			rowIndex = i;
 			break;
 		}
@@ -436,7 +427,7 @@ function positionInLayout(layout: ControlLayout, offset: number): CaretVisualPos
 		if (g.start >= row.end || g.end > offset) break;
 		column += g.width;
 	}
-	return { line: rowIndex, column, lineCount };
+	return { line: rowIndex, column };
 }
 
 function offsetInLayout(
@@ -738,78 +729,6 @@ export abstract class TextControl extends Element {
 
 		this.ensureCaretVisible();
 		invalidateLayout(this)?.requestRender();
-	}
-
-	getCaretPosition(): CaretVisualPosition {
-		return positionInLayout(this.getLayout(), this.focusOffset);
-	}
-
-	override getClientRects(start?: number, end?: number): readonly Rect[] {
-		if (start === undefined && end === undefined) return super.getClientRects();
-		if (!rendered(this) || this[layoutSymbol].rect === EMPTY_RECT) return [];
-		const boxRect = this.getBoundingClientRect();
-		if (boxRect.width === 0 || boxRect.height === 0) return [];
-		const insets = insetsOf(this[layoutSymbol].style);
-		const metrics = this[scrollMetricsSymbol];
-		const innerWidth = Math.max(0, metrics.viewportWidth - insets.left - insets.right);
-		const innerHeight = Math.max(0, metrics.viewportHeight - insets.top - insets.bottom);
-		if (innerWidth <= 0 || innerHeight <= 0) return [];
-
-		const wrapWidth = this.wrapWidthFor(innerWidth);
-		const layout = this.getLayout(wrapWidth);
-		const len = this.rawValue.length;
-		const s = Math.max(0, Math.min(len, finiteInt(start ?? 0, 0)));
-		const e = Math.max(0, Math.min(len, finiteInt(end ?? s, s)));
-		const from = Math.min(s, e);
-		const to = Math.max(s, e);
-		const contentLeft = boxRect.x + insets.left;
-		const contentTop = boxRect.y + insets.top;
-		const caretLimit = innerWidth + (!this.isSingleLine() && this.hasRightPadding() ? 1 : 0);
-
-		if (from === to) {
-			const pos = positionInLayout(layout, from);
-			const relY = pos.line - this.currentScrollTop;
-			const relX = pos.column - this.currentScrollLeft;
-			if (relY < 0 || relY >= innerHeight || relX < 0 || relX > innerWidth) return [];
-			const x = contentLeft + Math.min(Math.max(0, caretLimit - 1), relX);
-			return [{ x, y: contentTop + relY, width: 1, height: 1 }];
-		}
-
-		const rects: Rect[] = [];
-		const { rows, graphemes } = layout;
-		for (let line = 0; line < rows.length; line++) {
-			const row = rows[line]!;
-			if (row.end <= from && !(row.start === from && row.end === from)) continue;
-			if (row.start >= to) break;
-			const relY = line - this.currentScrollTop;
-			if (relY < 0 || relY >= innerHeight) continue;
-
-			let x = 0;
-			let left = Number.POSITIVE_INFINITY;
-			let right = 0;
-			for (let idx = findGraphemeIndex(graphemes, row.start); idx < graphemes.length; idx++) {
-				const g = graphemes[idx]!;
-				if (g.start >= row.end) break;
-				if (g.start < to && g.end > from && g.width > 0) {
-					left = Math.min(left, x);
-					right = Math.max(right, x + g.width);
-				}
-				x += g.width;
-			}
-			if (left < right) {
-				const visLeft = Math.max(0, left - this.currentScrollLeft);
-				const visRight = Math.min(innerWidth, right - this.currentScrollLeft);
-				if (visLeft < visRight) {
-					rects.push({
-						x: contentLeft + visLeft,
-						y: contentTop + relY,
-						width: visRight - visLeft,
-						height: 1,
-					});
-				}
-			}
-		}
-		return rects;
 	}
 
 	undo(): boolean {
@@ -1724,9 +1643,6 @@ export abstract class TextControl extends Element {
 		const selStart = this.selectionStart;
 		const selEnd = this.selectionEnd;
 		const hasSelection = selStart < selEnd;
-		const customSelection = style.selectionColor !== undefined || style.selectionBackgroundColor !== undefined;
-		const selFg = style.selectionColor === undefined ? undefined : cellColor(style.selectionColor);
-		const selBg = style.selectionBackgroundColor === undefined ? undefined : cellColor(style.selectionBackgroundColor);
 
 		const focused = this.isFocused;
 		const caretPos = positionInLayout(layout, this.focusOffset);
@@ -1824,13 +1740,7 @@ export abstract class TextControl extends Element {
 							}
 						}
 						if (hasSelection && g.start < selEnd && g.end > selStart) {
-							cellStyle = customSelection
-								? {
-										fg: selFg ?? cellStyle.fg,
-										bg: selBg ?? cellStyle.bg,
-										attrs: cellStyle.attrs,
-									}
-								: { fg: cellStyle.fg, bg: cellStyle.bg, attrs: cellStyle.attrs | CellAttr.Inverse };
+							cellStyle = { ...cellStyle, attrs: cellStyle.attrs | CellAttr.Inverse };
 						}
 						rowCells.writeGrapheme(drawX, innerWidth, g.text, g.width, cellStyle, hasThaiAm);
 						maxWritten = Math.max(maxWritten, Math.min(innerWidth, drawX + g.width));
@@ -1841,10 +1751,7 @@ export abstract class TextControl extends Element {
 				if (row.hardBreak && hasSelection && row.end >= selStart && row.end < selEnd) {
 					const newlineX = row.width - this.currentScrollLeft;
 					if (newlineX >= 0 && newlineX < innerWidth) {
-						const nlStyle: CellStyle = customSelection
-							? { fg: selFg ?? baseStyle.fg, bg: selBg ?? baseStyle.bg, attrs: baseStyle.attrs }
-							: { fg: baseStyle.fg, bg: baseStyle.bg, attrs: baseStyle.attrs | CellAttr.Inverse };
-						rowCells.set(newlineX, SPACE, nlStyle.fg, nlStyle.bg, nlStyle.attrs);
+						rowCells.set(newlineX, SPACE, baseStyle.fg, baseStyle.bg, baseStyle.attrs | CellAttr.Inverse);
 						maxWritten = Math.max(maxWritten, newlineX + 1);
 					}
 				}
@@ -1964,13 +1871,6 @@ export class TextArea extends TextControl {
 		this.invalidateControlLayout();
 		invalidateLayout(this)?.requestRender();
 		return true;
-	}
-
-	clearMarks(): void {
-		if (this.markList.length === 0) return;
-		this.markList = EMPTY_MARKS;
-		this.invalidateControlLayout();
-		invalidateLayout(this)?.requestRender();
 	}
 
 	getExpandedValue(start = 0, end = this.rawValue.length): string {

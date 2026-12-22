@@ -12,7 +12,6 @@ import {
 } from '@moonshot-ai/pi-tui';
 
 import { DockSection, type DockLayout, type DockPart } from '#/tui/components/chrome/dock-section';
-import { normalizeCapsLockedCtrl } from '#/tui/components/editor/custom-editor';
 import type {
   PendingQuestion,
   QuestionPanelResponse,
@@ -134,7 +133,7 @@ export class QuestionDialogComponent extends DockSection implements Focusable {
   }
 
   handleInput(data: string): void {
-    if (matchesKey(normalizeCapsLockedCtrl(data), Key.ctrl('n')) && this.onFocusUpdates?.() === true) {
+    if (matchesKey(data, Key.ctrl('n')) && this.onFocusUpdates?.() === true) {
       return;
     }
 

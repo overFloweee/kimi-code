@@ -740,8 +740,6 @@ const REPAINT_ONLY_STYLES: ReadonlySet<PropertyKey> = new Set([
 	"borderLeftColor",
 	"placeholderColor",
 	"ghostTextColor",
-	"selectionColor",
-	"selectionBackgroundColor",
 	"userSelect",
 	"textOverflow",
 ]);

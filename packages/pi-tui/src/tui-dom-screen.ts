@@ -33,7 +33,7 @@ import { DocumentPointer, type PointerRoute } from "./dom/pointer.ts";
 import { Popover } from "./dom/popover.ts";
 import { type ElementPoint, ElementSelectionModel } from "./dom/selection.ts";
 import { collapseSelectionSymbol, handleKeySymbol, handlePasteSymbol, TextControl } from "./dom/text-control.ts";
-import { describeKeyEvent, isKeyRelease, matchesKey, normalizeCapsLockedCtrl } from "./keys.ts";
+import { describeKeyEvent, isKeyRelease, matchesKey } from "./keys.ts";
 import {
 	getScrollbarPaint,
 	type LayoutBox,
@@ -340,8 +340,7 @@ export class TuiDomScreen extends AltScreenTuiBase {
 
 		// Even when focus is still on an unmigrated legacy component, handle non-modal Escape priority
 		// (clearing active page selection or closing search / closeOnEscape popovers) when autocomplete is closed.
-		const normalized = normalizeCapsLockedCtrl(raw);
-		if (matchesKey(normalized, "escape") && !isKeyRelease(normalized)) {
+		if (matchesKey(raw, "escape") && !isKeyRelease(raw)) {
 			const focused = this.getFocusedComponent();
 			const legacyAutocompleteOpen =
 				(focused as { isShowingAutocomplete?: () => boolean } | null)?.isShowingAutocomplete?.() === true;
@@ -386,14 +385,13 @@ export class TuiDomScreen extends AltScreenTuiBase {
 
 	private dispatchKeyboardTokens(chunk: string): void {
 		let handledAny = false;
-		for (const rawToken of splitInputSequences(chunk)) {
-			const token = normalizeCapsLockedCtrl(rawToken);
+		for (const token of splitInputSequences(chunk)) {
 			if (isKeyRelease(token)) continue;
 			const target = this.domKeyboardTarget();
 			if (target === undefined) {
 				const legacy = super.getFocusedComponent();
-				if (legacy?.handleInput && (!isKeyRelease(rawToken) || legacy.wantsKeyRelease)) {
-					legacy.handleInput(rawToken);
+				if (legacy?.handleInput) {
+					legacy.handleInput(token);
 					handledAny = true;
 				}
 				continue;
@@ -446,7 +444,7 @@ export class TuiDomScreen extends AltScreenTuiBase {
 				return true;
 			}
 			if (layer instanceof Dialog && layer.open) {
-				if (layer.closeOnEscape && dispatchEvent(layer, new TuiCancelEvent("escape"), false)) {
+				if (dispatchEvent(layer, new TuiCancelEvent("escape"), false)) {
 					layer.close();
 				}
 				return true;

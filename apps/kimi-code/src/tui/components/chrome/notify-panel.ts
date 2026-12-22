@@ -22,7 +22,6 @@ import { createMarkdownOptions } from '#/tui/utils/markdown-options';
 
 import { PointerPressTracker, singleLine, span } from '../dialogs/dialog-elements';
 import { ElementButtons } from '../dialogs/element-button';
-import { normalizeCapsLockedCtrl } from '../editor/custom-editor';
 
 import { DockSection, type DockLayout, type DockPart } from './dock-section';
 
@@ -260,22 +259,21 @@ export class NotifyPanelComponent extends DockSection implements Focusable {
   }
 
   handleInput(data: string): void {
-    const key = normalizeCapsLockedCtrl(data);
-    if (matchesKey(key, Key.escape) || matchesKey(key, Key.ctrl('n'))) {
+    if (matchesKey(data, Key.escape) || matchesKey(data, Key.ctrl('n'))) {
       this.close();
-    } else if (matchesKey(key, 'shift+left')) {
+    } else if (matchesKey(data, 'shift+left')) {
       this.prevPage();
-    } else if (matchesKey(key, 'shift+right')) {
+    } else if (matchesKey(data, 'shift+right')) {
       this.nextPage();
-    } else if (matchesKey(key, Key.left)) {
+    } else if (matchesKey(data, Key.left)) {
       this.prevChannel();
-    } else if (matchesKey(key, Key.right)) {
+    } else if (matchesKey(data, Key.right)) {
       this.nextChannel();
-    } else if (matchesKey(key, Key.up)) {
+    } else if (matchesKey(data, Key.up)) {
       this.scrollBody(-1);
-    } else if (matchesKey(key, Key.down)) {
+    } else if (matchesKey(data, Key.down)) {
       this.scrollBody(1);
-    } else if (matchesKey(key, Key.enter)) {
+    } else if (matchesKey(data, Key.enter)) {
       this.onReturnFocus?.(undefined);
     } else {
       this.onReturnFocus?.(data);

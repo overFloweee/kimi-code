@@ -4,7 +4,6 @@ import {
   FAKE_CURSOR_START,
   isKeyRelease,
   matchesKey,
-  normalizeCapsLockedCtrl,
   Key,
   SelectList,
   truncateToWidth,
@@ -30,8 +29,6 @@ const ANSI_NON_VISIBLE = /\u001B\[[0-9;]*m|\u001B_[^\u0007\u001B]*(?:\u0007|\u00
 const PASTE_MARKER_RE = /\[paste #(\d+)(?: (?:\+\d+ lines|\d+ chars))?\]/g;
 const BRACKET_PASTE_START = '\u001B[200~';
 const BRACKET_PASTE_END = '\u001B[201~';
-
-export { normalizeCapsLockedCtrl };
 
 interface AutocompleteInternals {
   cancelAutocomplete(): void;
@@ -377,27 +374,26 @@ export class CustomEditor extends Editor implements CompletionMenuEditor {
   }
 
   override handleInput(data: string): void {
-    const normalized = normalizeCapsLockedCtrl(data);
-    if (isKeyRelease(normalized)) {
+    if (isKeyRelease(data)) {
       return;
     }
     this.pasted = undefined;
 
     if (this.pasteInFlight) {
-      this.pasteInputQueue.push(normalized);
+      this.pasteInputQueue.push(data);
       return;
     }
 
-    if (!matchesKey(normalized, Key.escape)) {
+    if (!matchesKey(data, Key.escape)) {
       this.onNonEscapeInput?.();
     }
 
-    if (this.onPreInput?.(normalized) === true) {
+    if (this.onPreInput?.(data) === true) {
       return;
     }
 
     if (this.consumingPaste) {
-      this.consumeBuffer += normalized;
+      this.consumeBuffer += data;
       if (this.consumeBuffer.includes(BRACKET_PASTE_END)) {
         this.consumingPaste = false;
         this.consumeBuffer = '';
@@ -405,15 +401,15 @@ export class CustomEditor extends Editor implements CompletionMenuEditor {
       return;
     }
 
-    if (normalized.includes(BRACKET_PASTE_START) && this.expandPasteMarkerAtCursor()) {
-      if (!normalized.includes(BRACKET_PASTE_END)) {
+    if (data.includes(BRACKET_PASTE_START) && this.expandPasteMarkerAtCursor()) {
+      if (!data.includes(BRACKET_PASTE_END)) {
         this.consumingPaste = true;
       }
       return;
     }
 
     const pasteKey = process.platform === 'win32' ? 'alt+v' : Key.ctrl('v');
-    if (matchesKey(normalized, pasteKey)) {
+    if (matchesKey(data, pasteKey)) {
       if (this.expandPasteMarkerAtCursor()) {
         return;
       }
@@ -421,7 +417,7 @@ export class CustomEditor extends Editor implements CompletionMenuEditor {
         const handler = this.onPasteImage;
         const pasteAsText = (): void => {
           this.onTextPaste?.();
-          super.handleInput.call(this, normalized);
+          super.handleInput.call(this, data);
         };
         this.pasteInFlight = true;
         void handler()
@@ -439,73 +435,73 @@ export class CustomEditor extends Editor implements CompletionMenuEditor {
       }
     }
 
-    if (matchesKey(normalized, Key.ctrl('d'))) {
+    if (matchesKey(data, Key.ctrl('d'))) {
       if (this.getText().length === 0) {
         this.onCtrlD?.();
         return;
       }
     }
 
-    if (matchesKey(normalized, Key.ctrl('c'))) {
+    if (matchesKey(data, Key.ctrl('c'))) {
       this.onCtrlC?.();
       return;
     }
 
-    if (matchesKey(normalized, Key.ctrl('g'))) {
+    if (matchesKey(data, Key.ctrl('g'))) {
       this.onOpenExternalEditor?.();
       return;
     }
 
-    if (matchesKey(normalized, Key.ctrl('o'))) {
+    if (matchesKey(data, Key.ctrl('o'))) {
       this.onToggleToolExpand?.();
       return;
     }
 
-    if (matchesKey(normalized, Key.ctrl('s'))) {
+    if (matchesKey(data, Key.ctrl('s'))) {
       this.onCtrlS?.();
       return;
     }
 
-    if (matchesKey(normalized, Key.ctrl('b'))) {
+    if (matchesKey(data, Key.ctrl('b'))) {
       if (this.onCtrlB?.() === true) return;
     }
 
-    if (matchesKey(normalized, Key.ctrl('n'))) {
+    if (matchesKey(data, Key.ctrl('n'))) {
       if (this.onPageNotify?.() === true) return;
     }
 
-    if (matchesKey(normalized, 'shift+tab')) {
+    if (matchesKey(data, 'shift+tab')) {
       this.onShiftTab?.();
       return;
     }
 
-    if (matchesKey(normalized, Key.ctrl('-'))) {
+    if (matchesKey(data, Key.ctrl('-'))) {
       this.onUndo?.();
     }
 
     if (
       this.inputMode === 'bash' &&
       this.getText().length === 0 &&
-      (matchesKey(normalized, Key.escape) || matchesKey(normalized, Key.backspace))
+      (matchesKey(data, Key.escape) || matchesKey(data, Key.backspace))
     ) {
       this.inputMode = 'prompt';
       this.onInputModeChange?.('prompt');
       return;
     }
 
-    if (matchesKey(normalized, Key.up)) {
+    if (matchesKey(data, Key.up)) {
       if (this.getText().length === 0 && this.onUpArrowEmpty) {
         if (this.onUpArrowEmpty()) return;
       }
     }
 
-    if (matchesKey(normalized, Key.down)) {
+    if (matchesKey(data, Key.down)) {
       if (this.getText().length === 0 && this.onDownArrowEmpty) {
         if (this.onDownArrowEmpty()) return;
       }
     }
 
-    if (matchesKey(normalized, Key.escape)) {
+    if (matchesKey(data, Key.escape)) {
       if (this.hasAutocompleteActivity()) {
         this.cancelAutocompleteActivity();
         return;
@@ -514,13 +510,13 @@ export class CustomEditor extends Editor implements CompletionMenuEditor {
       return;
     }
 
-    if (matchesKey(normalized, Key.tab) && !this.isShowingAutocomplete()) {
+    if (matchesKey(data, Key.tab) && !this.isShowingAutocomplete()) {
       return;
     }
 
     if (
       this.inputMode === 'prompt' &&
-      printableChar(normalized) === '!' &&
+      printableChar(data) === '!' &&
       this.getText().length === 0
     ) {
       this.inputMode = 'bash';
@@ -529,9 +525,9 @@ export class CustomEditor extends Editor implements CompletionMenuEditor {
     }
 
     const emptyPromptBeforeInput = this.inputMode === 'prompt' && this.getText().length === 0;
-    const submitKey = alternateSubmitKey(normalized);
+    const submitKey = alternateSubmitKey(data);
     if (submitKey === undefined) {
-      super.handleInput(normalized);
+      super.handleInput(data);
     } else {
       this.currentSubmitKey = submitKey;
       try {

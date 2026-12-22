@@ -151,8 +151,8 @@ export interface KeyboardEventInit {
 }
 
 /**
- * A keyboard press sent to the focused element: `key` uses Web KeyboardEvent.key names, while `sequence` holds the
- * normalized terminal sequence for matchesKey() and KeybindingsManager.
+ * A keyboard press sent to the focused element: `key` uses Web KeyboardEvent.key names, while `sequence` holds what
+ * the terminal sent, for matchesKey() and KeybindingsManager.
  */
 export class TuiKeyboardEvent<out TCurrent = Element> extends TuiEvent<TCurrent, Element> {
 	readonly key: string;

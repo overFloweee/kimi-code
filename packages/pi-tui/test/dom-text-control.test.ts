@@ -225,12 +225,27 @@ describe("DOM Input and TextArea", () => {
 		env.sendKey(area, "\x1by");
 		assert.strictEqual(area.value, "beta gamma");
 		assert.strictEqual(area.removeMark(mark.id), false);
-		area.addMark({ start: 0, end: 4 });
-		area.clearMarks();
+		assert.strictEqual(area.removeMark(area.addMark({ start: 0, end: 4 })), true);
 		assert.strictEqual(area.marks.length, 0);
 	});
 
-	it("scrolls TextArea with wheel, chains overscroll, hides off-screen caret, and computes getClientRects", () => {
+	it("draws the selected text inverse and keeps the colors under it", () => {
+		const env = createTestEnv(10, 2);
+		const area = new TextArea();
+		const color = rgbColor(255, 180, 0);
+		area.style.color = color;
+		area.value = "ab\ncd";
+		env.document.root.append(area);
+		area.focus();
+		area.setSelectionRange(1, 4);
+		env.render();
+		const { attrs, fg, width } = env.buffer();
+		const inverse = [0, 1, 2, width, width + 1].map((cell) => (attrs[cell]! & CellAttr.Inverse) !== 0);
+		assert.deepStrictEqual(inverse, [false, true, true, true, false]);
+		assert.deepStrictEqual([fg[1], fg[width]], [cellColor(color), cellColor(color)]);
+	});
+
+	it("scrolls TextArea with wheel, chains overscroll, and hides off-screen caret", () => {
 		const env = createTestEnv(16, 6, { copyOnSelect: true });
 		const outer = new ScrollView();
 		Object.assign(outer.style, { height: 6, scrollbarWidth: "none" });
@@ -251,16 +266,12 @@ describe("DOM Input and TextArea", () => {
 
 		assert.strictEqual(area.scrollTop, 5);
 		assert.deepStrictEqual(env.cursor(), { row: 2, col: 10 });
-		assert.deepStrictEqual(area.getClientRects(area.value.length, area.value.length), [
-			{ x: 10, y: 2, width: 1, height: 1 },
-		]);
 
 		env.pointer.handle(ptr("wheel", 2, 1, { button: "none", wheelDelta: -4 }), false);
 		env.render();
 		assert.strictEqual(area.scrollTop, 1);
 		assert.strictEqual(scrollEvents, 1);
 		assert.strictEqual(env.cursor(), null);
-		assert.deepStrictEqual(area.getClientRects(area.value.length, area.value.length), []);
 
 		env.pointer.handle(ptr("wheel", 2, 1, { button: "none", wheelDelta: -5 }), false);
 		assert.strictEqual(area.scrollTop, 0);

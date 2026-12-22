@@ -899,6 +899,35 @@ describe('CustomEditor bash mode file completion', () => {
   });
 });
 
+describe('CustomEditor shortcuts with Caps Lock on', () => {
+  it.each([
+    ['\u001B[68;69u', 'onCtrlD'],
+    ['\u001B[67;69u', 'onCtrlC'],
+    ['\u001B[71;69u', 'onOpenExternalEditor'],
+    ['\u001B[79;69u', 'onToggleToolExpand'],
+    ['\u001B[83;69u', 'onCtrlS'],
+  ] as const)('runs the shortcut for %j on press and not on release', (press, handler) => {
+    const editor = makeEditor();
+    const called = vi.fn();
+    editor[handler] = called;
+
+    editor.handleInput(press);
+    expect(called).toHaveBeenCalledTimes(1);
+    editor.handleInput(press.replace('u', ':3u'));
+
+    expect(called).toHaveBeenCalledTimes(1);
+    expect(editor.getText()).toBe('');
+  });
+
+  it('types a capital letter', () => {
+    const editor = makeEditor();
+
+    editor.handleInput('\u001B[68;65u');
+
+    expect(editor.getText()).toBe('D');
+  });
+});
+
 describe('CustomEditor alternate submit keys', () => {
   const CTRL_ENTER = '\u001B[13;5u';
   const CTRL_Q = '\u0011';

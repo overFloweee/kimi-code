@@ -35,7 +35,6 @@ export { setLegacyUserSelect } from "./legacy-bridge.ts";
 export { type Placement, Popover, type PopoverEventMap, type PopoverStyle, type VirtualAnchor } from "./popover.ts";
 export { Span, TextBlock } from "./text.ts";
 export {
-	type CaretVisualPosition,
 	Input,
 	TextArea,
 	type TextAreaMark,

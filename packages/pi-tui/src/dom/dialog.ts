@@ -69,8 +69,6 @@ export class Dialog extends Box {
 	 * both outside it, as a browser's closedby="any" does. A drag from inside the dialog that ends outside it does not.
 	 */
 	closeOnOutsideClick = false;
-	/** Whether pressing Escape dispatches cancel ("escape") and closes the dialog when not prevented. */
-	closeOnEscape = true;
 	private shown = false;
 	private savedFocus: SavedFocus = { kind: "none" };
 

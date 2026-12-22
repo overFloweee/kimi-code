@@ -12,7 +12,6 @@ import {
 	isKeyRepeat,
 	Key,
 	matchesKey,
-	normalizeCapsLockedCtrl,
 	parseKey,
 	setKittyProtocolActive,
 } from "../src/keys.ts";
@@ -457,7 +456,7 @@ describe("matchesKey", () => {
 			assert.strictEqual(parseKey("\x1bz"), "alt+z");
 			assert.strictEqual(matchesKey("\x1bZ", "alt+shift+z"), true);
 			assert.strictEqual(matchesKey("\x1bZ", "shift+alt+z"), true);
-			assert.strictEqual(parseKey("\x1bZ"), "shift+alt+z");
+			assert.strictEqual(parseKey("\x1bZ"), undefined);
 			assert.strictEqual(matchesKey("\x1b[122;4u", "alt+shift+z"), true);
 			assert.strictEqual(matchesKey("\x1b[27;4;90~", "alt+shift+z"), true);
 
@@ -696,13 +695,43 @@ describe("parseKey", () => {
 			assert.strictEqual(matchesKey("\x1b[70;65u", "f"), false);
 		});
 
-		it("normalizes Caps Lock Ctrl CSI-u sequences and describes Web KeyboardEvent keys", () => {
-			assert.strictEqual(normalizeCapsLockedCtrl("\x1b[68;69u"), "\x1b[100;5u");
-			assert.strictEqual(normalizeCapsLockedCtrl("\x1b[68;69:3u"), "\x1b[100;5:3u");
-			assert.strictEqual(normalizeCapsLockedCtrl("\x1b[68;70u"), "\x1b[68;70u");
-			assert.strictEqual(normalizeCapsLockedCtrl("\x1b[68;65u"), "\x1b[68;65u");
-			assert.strictEqual(normalizeCapsLockedCtrl("H"), "H");
+		it("should match Ctrl shortcuts reported with Caps Lock on", () => {
+			for (const [data, keyId] of [
+				["\x1b[68;69u", "ctrl+d"],
+				["\x1b[67;69u", "ctrl+c"],
+				["\x1b[79;69u", "ctrl+o"],
+				["\x1b[83;69u", "ctrl+s"],
+				["\x1b[68;69:2u", "ctrl+d"],
+				["\x1b[68;69:3u", "ctrl+d"],
+				["\x1b[100;5u", "ctrl+d"],
+				["\x1b[68;70u", "ctrl+shift+d"],
+				["\x1b[68;71u", "ctrl+alt+d"],
+				["\x1b[49;69u", "ctrl+1"],
+				["\x1b[91;69u", "ctrl+["],
+				["\x04", "ctrl+d"],
+				["\x03", "ctrl+c"],
+			] as const) {
+				assert.strictEqual(matchesKey(data, keyId), true, `${JSON.stringify(data)} is ${keyId}`);
+			}
+			assert.strictEqual(isKeyRelease("\x1b[68;69:3u"), true);
+			assert.strictEqual(isKeyRepeat("\x1b[68;69:2u"), true);
 
+			for (const [data, keyId] of [
+				["\x1b[68;5u", "ctrl+d"],
+				["\x1b[68;65u", "ctrl+d"],
+				["\x1b[68;70u", "ctrl+d"],
+				["\x1b[68;71u", "ctrl+d"],
+				["\x1b[64;69u", "ctrl+a"],
+				["H", "ctrl+h"],
+				["", "ctrl+d"],
+			] as const) {
+				assert.strictEqual(matchesKey(data, keyId), false, `${JSON.stringify(data)} is not ${keyId}`);
+			}
+			assert.strictEqual(decodeKittyPrintable("\x1b[68;65u"), "D");
+			assert.strictEqual(decodeKittyPrintable("\x1b[68;69u"), undefined);
+		});
+
+		it("names keys as Web KeyboardEvent.key does", () => {
 			assert.deepStrictEqual(describeKeyEvent("\r"), {
 				key: "Enter",
 				shiftKey: false,
