@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import { describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { rgbColor } from "../src/colors.ts";
 import { CellAttr, CellBuffer, cellColor } from "../src/dom/cell-buffer.ts";
 import { type CursorPosition, paintDocument, TuiDocument } from "../src/dom/document.ts";
@@ -617,5 +617,235 @@ describe("TextControl.createValueRange", () => {
 		env.document.root.style.paddingLeft = 6;
 		env.render();
 		assert.deepStrictEqual(world.getClientRects(), [{ x: 13, y: 2, width: 2, height: 1 }]);
+	});
+});
+
+describe("Selecting in an Input or TextArea with the mouse", () => {
+	beforeEach(() => mock.timers.enable({ apis: ["Date"] }));
+	afterEach(() => mock.timers.reset());
+
+	type Cell = readonly [x: number, y: number];
+
+	function mount<T extends TextControl>(control: T, value: string, width: number, height: number) {
+		const env = createTestEnv(30, 6, { copyOnSelect: true });
+		Object.assign(control.style, { width, height, scrollbarWidth: "none" });
+		control.value = value;
+		env.document.root.append(control);
+		control.focus();
+		env.render();
+		const send = (type: PointerInput["type"], [x, y]: Cell, extra?: Partial<PointerInput>) => {
+			env.pointer.handle(ptr(type, x, y, extra), false);
+			env.render();
+		};
+		const click = (cell: Cell, extra?: Partial<PointerInput>) => {
+			send("press", cell, extra);
+			send("release", cell, extra);
+		};
+		return {
+			env,
+			send,
+			click,
+			selected: () => control.value.slice(control.selectionStart, control.selectionEnd),
+			drag: (from: Cell, ...to: Cell[]) => {
+				send("press", from);
+				for (const cell of to) send("drag", cell);
+				send("release", to.at(-1) ?? from);
+				return control.value.slice(control.selectionStart, control.selectionEnd);
+			},
+		};
+	}
+
+	/** Waits so long that the next press is not a double click. */
+	const pause = () => mock.timers.tick(1000);
+
+	it("takes the character under the press and the one under the pointer, both ways", () => {
+		for (const control of [new Input(), new TextArea()]) {
+			const box = mount(control, "hello world", 20, 1);
+			assert.strictEqual(box.drag([0, 0], [4, 0]), "hello");
+			assert.deepStrictEqual(box.env.copied.splice(0), ["hello"]);
+			pause();
+			assert.strictEqual(box.drag([4, 0], [0, 0]), "hello");
+			pause();
+			assert.strictEqual(box.drag([2, 0], [3, 0]), "ll");
+			pause();
+			assert.strictEqual(box.drag([3, 0], [2, 0]), "ll");
+			pause();
+			assert.strictEqual(box.drag([4, 0], [8, 0], [1, 0]), "ello");
+		}
+	});
+
+	it("takes a wide character from either of its cells", () => {
+		const area = new TextArea();
+		const box = mount(area, "a你好世界b", 20, 1);
+		for (const [from, to, text] of [
+			[3, 5, "好世"],
+			[4, 6, "好世"],
+			[6, 3, "好世"],
+			[5, 4, "好世"],
+			[3, 4, "好"],
+			[4, 3, "好"],
+			[0, 2, "a你"],
+			[9, 8, "界b"],
+		] as const) {
+			assert.strictEqual(box.drag([from, 0], [to, 0]), text, `${from} to ${to}`);
+			pause();
+		}
+	});
+
+	it("takes an atomic mark as a whole", () => {
+		const area = new TextArea();
+		const box = mount(area, "ab [paste] cd", 20, 1);
+		area.addMark({ start: 3, end: 10, atomic: true, expandedText: "line 1\nline 2" });
+		box.env.render();
+		for (const [from, to, text] of [
+			[1, 3, "b [paste]"],
+			[1, 9, "b [paste]"],
+			[12, 9, "[paste] cd"],
+			[4, 11, "[paste] c"],
+			[8, 0, "ab [paste]"],
+		] as const) {
+			assert.strictEqual(box.drag([from, 0], [to, 0]), text, `${from} to ${to}`);
+			pause();
+		}
+		box.env.copied.length = 0;
+		box.drag([1, 0], [5, 0]);
+		assert.deepStrictEqual(box.env.copied, ["b line 1\nline 2"]);
+	});
+
+	it("only moves the caret for a press without a drag, and for a drag that comes back to the pressed cell", () => {
+		const area = new TextArea();
+		const box = mount(area, "a你好 end", 20, 2);
+		for (const [column, caret] of [
+			[0, 0],
+			[1, 1],
+			[2, 2],
+			[3, 2],
+			[4, 3],
+			[5, 3],
+			[15, 7],
+		] as const) {
+			box.click([column, 0]);
+			assert.deepStrictEqual([area.selectionStart, area.selectionEnd], [caret, caret], `click at ${column}`);
+			pause();
+			assert.strictEqual(box.drag([column, 0], [column, 0]), "");
+			assert.strictEqual(area.selectionStart, caret);
+			pause();
+			assert.strictEqual(box.drag([column, 0], [column === 0 ? 8 : 0, 0], [column, 0]), "");
+			assert.strictEqual(area.selectionStart, caret);
+			pause();
+		}
+	});
+
+	it("selects to the end of the row when dragged past it, without the newline", () => {
+		const area = new TextArea();
+		const box = mount(area, "abc\ndef ghi jkl\n\nmn", 9, 6);
+		assert.deepStrictEqual(box.env.render(), ["abc", "def ghi", "jkl", "", "mn", ""]);
+		assert.strictEqual(box.drag([1, 0], [8, 0]), "bc");
+		pause();
+		assert.strictEqual(box.drag([1, 0], [25, 0]), "bc");
+		pause();
+		assert.strictEqual(box.drag([4, 1], [8, 1]), "ghi ");
+		pause();
+		assert.strictEqual(box.drag([1, 0], [0, 1]), "bc\nd");
+		pause();
+		assert.strictEqual(box.drag([8, 0], [1, 0]), "bc");
+		pause();
+		assert.strictEqual(box.drag([1, 1], [8, 0]), "\nde");
+		pause();
+		assert.strictEqual(box.drag([2, 2], [5, 3]), "l\n");
+	});
+
+	it("extends the selection with Shift+click over the clicked character", () => {
+		const area = new TextArea();
+		const box = mount(area, "hello 你好 world", 24, 1);
+		for (const [caret, column, text] of [
+			[0, 4, "hello"],
+			[5, 1, "ello"],
+			[4, 9, "o 你好"],
+			[4, 8, "o 你好"],
+			[13, 9, "好 worl"],
+			[3, 3, "l"],
+			[11, 23, "rld"],
+		] as const) {
+			area.setSelectionRange(caret, caret);
+			box.click([column, 0], { shift: true });
+			assert.strictEqual(box.selected(), text, `${caret} to ${column}`);
+			pause();
+		}
+
+		area.setSelectionRange(2, 2);
+		box.send("press", [4, 0], { shift: true });
+		box.send("drag", [4, 0]);
+		assert.strictEqual(box.selected(), "llo");
+		box.send("drag", [0, 0]);
+		assert.strictEqual(box.selected(), "he");
+		box.send("release", [0, 0]);
+	});
+
+	it("selects the word under a double click and goes on by words, from either cell of a wide character", () => {
+		const area = new TextArea();
+		const box = mount(area, "one two three\n你好 世界 end", 24, 2);
+		const doubleClick = (cell: Cell, ...to: Cell[]) => {
+			box.click(cell);
+			return box.drag(cell, ...to);
+		};
+		assert.strictEqual(doubleClick([5, 0]), "two");
+		pause();
+		assert.strictEqual(doubleClick([5, 0], [9, 0]), "two three");
+		pause();
+		assert.strictEqual(doubleClick([5, 0], [1, 0]), "one two");
+		pause();
+		for (const column of [0, 1, 2, 3]) {
+			assert.strictEqual(doubleClick([column, 1]), "你好", `cell ${column}`);
+			pause();
+		}
+		assert.strictEqual(doubleClick([1, 1], [8, 1]), "你好 世界");
+		pause();
+		assert.strictEqual(doubleClick([6, 1], [3, 1]), "你好 世界");
+		pause();
+
+		box.click([5, 0]);
+		box.click([5, 0]);
+		assert.strictEqual(box.drag([5, 0]), "one two three");
+		pause();
+		box.click([5, 0]);
+		box.click([5, 0]);
+		assert.strictEqual(box.drag([5, 0], [2, 1]), area.value);
+	});
+
+	it("selects an atomic mark with a double click on any of its cells", () => {
+		const area = new TextArea();
+		const box = mount(area, "ab [paste] cd", 20, 1);
+		area.addMark({ start: 3, end: 10, atomic: true });
+		box.env.render();
+		for (const column of [3, 6, 9]) {
+			box.click([column, 0]);
+			assert.strictEqual(box.drag([column, 0]), "[paste]", `cell ${column}`);
+			pause();
+		}
+	});
+
+	it("keeps the text of a scrolled Input still under the pointer, and scrolls it when dragged beside it", () => {
+		const input = new Input();
+		const box = mount(input, "0123456789abcdefghij", 10, 1);
+		input.scrollLeft = 5;
+		assert.strictEqual(box.env.render()[0], "56789abcde");
+		box.send("press", [2, 0]);
+		for (let i = 0; i < 3; i++) box.send("drag", [9, 0]);
+		assert.strictEqual(box.env.render()[0], "56789abcde");
+		assert.strictEqual(box.selected(), "789abcde");
+		box.send("drag", [12, 0]);
+		assert.strictEqual(box.selected(), "789abcdefgh");
+		assert.ok(input.scrollLeft > 5);
+		box.send("release", [12, 0]);
+		pause();
+
+		input.scrollLeft = 5;
+		box.env.render();
+		input.setSelectionRange(7, 7);
+		box.send("press", [9, 0], { shift: true });
+		box.send("drag", [9, 0]);
+		assert.strictEqual(box.env.render()[0], "56789abcde");
+		assert.strictEqual(box.selected(), "789abcde");
 	});
 });

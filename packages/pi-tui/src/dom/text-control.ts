@@ -439,6 +439,47 @@ function positionInLayout(layout: ControlLayout, offset: number): { line: number
 	return { line: rowIndex, column };
 }
 
+interface OffsetRange {
+	readonly start: number;
+	readonly end: number;
+}
+
+interface TextUnit extends OffsetRange {
+	/** The part of it on the row, in columns. */
+	readonly column: number;
+	readonly width: number;
+}
+
+/** The character at a column of a row, or the whole atomic mark it belongs to; undefined beside the row's text. */
+function unitInRow(
+	graphemes: readonly GraphemeInfo[],
+	row: VisualRow,
+	column: number,
+	marks: readonly TextAreaMark[],
+): TextUnit | undefined {
+	if (column < 0) return undefined;
+	let x = 0;
+	for (let idx = findGraphemeIndex(graphemes, row.start); idx < graphemes.length; idx++) {
+		const g = graphemes[idx]!;
+		if (g.start >= row.end) break;
+		if (column >= x + g.width) {
+			x += g.width;
+			continue;
+		}
+		const mark = marks.find((entry) => entry.atomic && g.start >= entry.start && g.end <= entry.end);
+		if (!mark) return { start: g.start, end: g.end, column: x, width: g.width };
+		const from = Math.max(row.start, mark.start);
+		const to = Math.min(row.end, mark.end);
+		for (let back = idx - 1; back >= 0 && graphemes[back]!.start >= from; back--) x -= graphemes[back]!.width;
+		let width = 0;
+		for (let i = findGraphemeIndex(graphemes, from); i < graphemes.length && graphemes[i]!.start < to; i++) {
+			width += graphemes[i]!.width;
+		}
+		return { start: mark.start, end: mark.end, column: x, width };
+	}
+	return undefined;
+}
+
 function offsetInLayout(
 	layout: ControlLayout,
 	visualLine: number,
@@ -446,34 +487,10 @@ function offsetInLayout(
 	marks: readonly TextAreaMark[],
 ): number {
 	const { rows, graphemes } = layout;
-	const clampedLine = Math.max(0, Math.min(rows.length - 1, visualLine));
-	const row = rows[clampedLine]!;
-	let x = 0;
-	for (let idx = findGraphemeIndex(graphemes, row.start); idx < graphemes.length; idx++) {
-		const g = graphemes[idx]!;
-		if (g.start >= row.end) break;
-		if (visualCol < x + g.width) {
-			for (const mark of marks) {
-				if (mark.atomic && g.start >= mark.start && g.end <= mark.end) {
-					let markX = x;
-					let markWidth = 0;
-					for (let back = idx - 1; back >= 0 && graphemes[back]!.start >= Math.max(row.start, mark.start); back--) {
-						markX -= graphemes[back]!.width;
-					}
-					for (
-						let fwd = findGraphemeIndex(graphemes, Math.max(row.start, mark.start));
-						fwd < graphemes.length && graphemes[fwd]!.start < Math.min(row.end, mark.end);
-						fwd++
-					) {
-						markWidth += graphemes[fwd]!.width;
-					}
-					return 2 * (visualCol - markX) < markWidth ? mark.start : mark.end;
-				}
-			}
-			return 2 * (visualCol - x) < g.width ? g.start : g.end;
-		}
-		x += g.width;
-	}
+	const row = rows[Math.max(0, Math.min(rows.length - 1, visualLine))]!;
+	const column = Math.max(0, visualCol);
+	const unit = unitInRow(graphemes, row, column, marks);
+	if (unit) return 2 * (column - unit.column) < unit.width ? unit.start : unit.end;
 	if (!row.hardBreak && row.end > row.start) {
 		const lastIdx = findGraphemeIndex(graphemes, row.end) - 1;
 		if (lastIdx >= 0 && graphemes[lastIdx]!.start >= row.start) {
@@ -559,8 +576,10 @@ export abstract class TextControl extends Element {
 	private yankEnd = 0;
 	private preferredColumn: number | null = null;
 	private dragMode: "char" | "word" | "line" = "char";
-	private dragOriginStart = 0;
-	private dragOriginEnd = 0;
+	/** What the press took, which a drag from it always keeps selected. */
+	private dragOrigin: OffsetRange = { start: 0, end: 0 };
+	/** Where a press put the caret and at which cell of the text: a drag back to that cell selects nothing again. */
+	private pressedCaret: { readonly line: number; readonly column: number; readonly offset: number } | undefined;
 	private pendingCaretReveal = false;
 	private readonly rowCells = new ControlRowCells();
 
@@ -1101,58 +1120,67 @@ export abstract class TextControl extends Element {
 	[pointerPressSymbol](screenX: number, screenY: number, shiftKey: boolean, clickCount: number): void {
 		this.lastEditKind = null;
 		this.preferredColumn = null;
-		const offset = this.offsetFromScreen(screenX, screenY, false);
-		if (clickCount >= 3) {
-			const bounds = logicalLineBounds(this.rawValue, offset);
-			this.dragMode = "line";
-			this.dragOriginStart = bounds.start;
-			this.dragOriginEnd = bounds.end;
-			this.anchorOffset = bounds.start;
-			this.focusOffset = bounds.end;
-		} else if (clickCount === 2) {
-			const word = this.wordBoundsAt(offset);
-			this.dragMode = "word";
-			this.dragOriginStart = word.start;
-			this.dragOriginEnd = word.end;
-			this.anchorOffset = word.start;
-			this.focusOffset = word.end;
+		this.pressedCaret = undefined;
+		const { unit, caret } = this.textAt(screenX, screenY);
+		this.dragMode = clickCount >= 3 ? "line" : clickCount === 2 ? "word" : "char";
+		if (this.dragMode === "char" && shiftKey) {
+			this.dragOrigin = { start: this.anchorOffset, end: this.anchorOffset };
+			this.selectFromOriginTo(unit);
+			this.followPointer(screenX);
 		} else {
-			this.dragMode = "char";
-			if (!shiftKey) this.anchorOffset = offset;
-			this.focusOffset = offset;
-			this.dragOriginStart = this.anchorOffset;
-			this.dragOriginEnd = this.anchorOffset;
+			this.dragOrigin = this.dragUnitAt(unit, caret);
+			this.anchorOffset = this.dragMode === "char" ? caret : this.dragOrigin.start;
+			this.focusOffset = this.dragMode === "char" ? caret : this.dragOrigin.end;
+			this.ensureCaretVisible();
+			if (this.dragMode === "char") {
+				const { line, column } = this.textAt(screenX, screenY);
+				this.pressedCaret = { line, column, offset: caret };
+			}
 		}
-		this.ensureCaretVisible();
 		hostOf(this)?.requestRender();
 	}
 
 	/** @internal */
 	[pointerDragSymbol](screenX: number, screenY: number): void {
-		const offset = this.offsetFromScreen(screenX, screenY, true);
-		if (this.dragMode === "line") {
-			const bounds = logicalLineBounds(this.rawValue, offset);
-			if (bounds.start < this.dragOriginStart) {
-				this.anchorOffset = this.dragOriginEnd;
-				this.focusOffset = bounds.start;
-			} else {
-				this.anchorOffset = this.dragOriginStart;
-				this.focusOffset = bounds.end;
+		if (!this.isSingleLine()) {
+			const content = this.contentBox();
+			if (screenY < content.y && this.currentScrollTop > 0) {
+				this[userScrollSymbol](this.currentScrollTop - 1);
+			} else if (screenY >= content.y + content.height) {
+				this[userScrollSymbol](this.currentScrollTop + 1);
 			}
-		} else if (this.dragMode === "word") {
-			const word = this.wordBoundsAt(offset);
-			if (word.start < this.dragOriginStart) {
-				this.anchorOffset = this.dragOriginEnd;
-				this.focusOffset = word.start;
-			} else {
-				this.anchorOffset = this.dragOriginStart;
-				this.focusOffset = word.end;
-			}
-		} else {
-			this.focusOffset = offset;
 		}
-		if (this.isSingleLine()) this.ensureCaretVisible();
+		const { line, column, unit, caret } = this.textAt(screenX, screenY);
+		this.selectFromOriginTo(this.dragUnitAt(unit, caret));
+		const pressed = this.pressedCaret;
+		if (pressed && (this.anchorOffset === this.focusOffset || (line === pressed.line && column === pressed.column))) {
+			this.anchorOffset = pressed.offset;
+			this.focusOffset = pressed.offset;
+		}
+		if (this.dragMode === "char") this.followPointer(screenX);
+		else if (this.isSingleLine()) this.ensureCaretVisible();
 		hostOf(this)?.requestRender();
+	}
+
+	/** What a drag that comes to a cell takes there: the character, or with a double or triple click its word or line. */
+	private dragUnitAt(unit: OffsetRange, caret: number): OffsetRange {
+		if (this.dragMode === "char") return unit;
+		const offset = unit.start < unit.end ? unit.start : caret;
+		return this.dragMode === "word" ? this.wordBoundsAt(offset) : logicalLineBounds(this.rawValue, offset);
+	}
+
+	/** Selects from what the press took to `range`, both included, whichever comes first. */
+	private selectFromOriginTo(range: OffsetRange): void {
+		const forward = range.start >= this.dragOrigin.start;
+		this.anchorOffset = forward ? this.dragOrigin.start : this.dragOrigin.end;
+		this.focusOffset = forward ? range.end : range.start;
+	}
+
+	/** Scrolls an Input after a pointer beside its text. Over the text it stays, or the text would run on under it. */
+	private followPointer(screenX: number): void {
+		const { x, width } = this.contentBox();
+		if (this.isSingleLine() && (screenX < x || screenX >= x + width)) this.ensureCaretVisible();
+		else this.pendingCaretReveal = false;
 	}
 
 	/** @internal */
@@ -1518,21 +1546,24 @@ export abstract class TextControl extends Element {
 		invalidateLayout(this)?.requestRender();
 	}
 
-	private offsetFromScreen(screenX: number, screenY: number, autoScroll: boolean): number {
+	/**
+	 * The text at a screen cell: its row and column in the laid-out text, the character or atomic mark there, or the
+	 * empty end of the row that the cell is beside, and the caret offset nearest to the cell.
+	 */
+	private textAt(screenX: number, screenY: number): { line: number; column: number; unit: OffsetRange; caret: number } {
 		const content = this.contentBox();
-		if (autoScroll && !this.isSingleLine()) {
-			if (screenY < content.y && this.currentScrollTop > 0) {
-				this[userScrollSymbol](this.currentScrollTop - 1);
-			} else if (screenY >= content.y + content.height) {
-				this[userScrollSymbol](this.currentScrollTop + 1);
-			}
-		}
-
 		const layout = this.getLayout(this.wrapWidthFor(content.width));
-		const relRow = Math.max(0, Math.min(content.height - 1, screenY - content.y));
-		const visualRow = this.isSingleLine() ? 0 : this.currentScrollTop + relRow;
-		const visualCol = Math.max(0, this.currentScrollLeft + (screenX - content.x));
-		return offsetInLayout(layout, visualRow, visualCol, this.markList);
+		const visibleRow = Math.max(0, Math.min(content.height - 1, screenY - content.y));
+		const line = this.isSingleLine() ? 0 : Math.min(layout.rows.length - 1, this.currentScrollTop + visibleRow);
+		const column = this.currentScrollLeft + screenX - content.x;
+		const row = layout.rows[line]!;
+		const edge = column < 0 ? row.start : row.end;
+		return {
+			line,
+			column,
+			unit: unitInRow(layout.graphemes, row, column, this.markList) ?? { start: edge, end: edge },
+			caret: offsetInLayout(layout, line, column, this.markList),
+		};
 	}
 
 	/** The text's area in screen cells as of the last layout: the control's box less its border, padding and scroll bar. */
