@@ -108,6 +108,42 @@ describe("DOM focus and events", () => {
 		assert.deepStrictEqual(log.splice(0), ["group:focusout:second->null"]);
 	});
 
+	it("tells whether the focus is in an element or anywhere inside it, a Dialog or Popover child included", () => {
+		const { document, render } = createHarness();
+		const outer = new Box();
+		const inner = new Box();
+		const field = focusableBox();
+		const sibling = focusableBox();
+		inner.append(field);
+		outer.append(inner, sibling);
+		document.root.append(outer);
+		const within = () => [document.root, outer, inner, field, sibling].map((element) => element.hasFocusWithin);
+
+		assert.deepStrictEqual(within(), [false, false, false, false, false]);
+		field.focus();
+		assert.deepStrictEqual(within(), [true, true, true, true, false]);
+		sibling.focus();
+		assert.deepStrictEqual(within(), [true, true, false, false, true]);
+		sibling.blur();
+		assert.deepStrictEqual(within(), [false, false, false, false, false]);
+
+		for (const layer of [new Dialog(), new Popover()]) {
+			const button = focusableBox();
+			layer.append(button);
+			inner.append(layer);
+			if (layer instanceof Dialog) layer.showModal();
+			else layer.show();
+			render();
+			button.focus();
+			assert.strictEqual(document.activeElement, button);
+			assert.strictEqual(layer.hasFocusWithin, true);
+			assert.deepStrictEqual(within(), [true, true, true, false, false]);
+			layer.remove();
+			assert.strictEqual(layer.hasFocusWithin, false);
+			assert.deepStrictEqual(within(), [false, false, false, false, false]);
+		}
+	});
+
 	it("clears activeElement when detached, replaced, hidden, or made non-focusable", () => {
 		const { document } = createHarness();
 		const wrapper = new Box();

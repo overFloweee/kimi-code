@@ -945,6 +945,14 @@ export abstract class Element {
 		return rootOf(this)[layoutSymbol].extras?.activeElement === this;
 	}
 
+	/**
+	 * Whether the element or anything inside it has the focus, as :focus-within says in a browser. The document tree
+	 * decides what is inside, so an element holds the focus of an open Dialog or Popover that is its child.
+	 */
+	get hasFocusWithin(): boolean {
+		return this.contains(rootOf(this)[layoutSymbol].extras?.activeElement ?? null);
+	}
+
 	focus(): void {
 		if (!canFocusElement(this)) return;
 		const root = rootOf(this);
