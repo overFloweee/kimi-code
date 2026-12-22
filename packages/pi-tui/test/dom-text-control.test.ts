@@ -873,3 +873,165 @@ describe("Selecting in an Input or TextArea with the mouse", () => {
 		assert.strictEqual(box.selected(), "789abcde");
 	});
 });
+
+describe("Moving over an atomic mark that wraps in a TextArea", () => {
+	const UP = "\x1b[A";
+	const DOWN = "\x1b[B";
+	const PAGE_UP = "\x1b[5~";
+	const PAGE_DOWN = "\x1b[6~";
+
+	beforeEach(() => mock.timers.enable({ apis: ["Date"] }));
+	afterEach(() => mock.timers.reset());
+
+	/** A TextArea with room for 19 columns of text; the brackets in `value` are an atomic mark. */
+	function mount(value: string, height = 9) {
+		const env = createTestEnv(20, 9);
+		const area = new TextArea();
+		Object.assign(area.style, { height, scrollbarWidth: "none" });
+		area.value = value;
+		area.addMark({ start: value.indexOf("["), end: value.indexOf("]") + 1, atomic: true });
+		env.document.root.append(area);
+		area.focus();
+		env.render();
+		return {
+			env,
+			area,
+			/** The caret offsets from `from` on, while the key still moves the caret, and at most 9 of them. */
+			press: (key: string, from: number) => {
+				area.setSelectionRange(from, from);
+				const offsets = [from];
+				while (offsets.length < 9) {
+					env.sendKey(area, key);
+					env.render();
+					if (area.selectionStart === offsets.at(-1)) break;
+					offsets.push(area.selectionStart);
+				}
+				return offsets;
+			},
+			/** The caret offset after a click, and the row it is drawn on. */
+			click: (x: number, y: number) => {
+				env.pointer.handle(ptr("press", x, y), false);
+				env.pointer.handle(ptr("release", x, y), false);
+				env.render();
+				mock.timers.tick(1000);
+				return { offset: area.selectionStart, row: env.cursor()?.row };
+			},
+		};
+	}
+
+	const TWO_ROWS = "top row of text!\nxx [0123456789012345678901234] tail\nbottom row of txt";
+	const THREE_ROWS = "top row of text!\nxx [01234567890123456789012345678901234567890123456] tail\nbottom row of txt";
+	const OWN_LINE = "top row of text!\n[0123456789012345678901234]\nbottom row of txt";
+	const WHOLE_TEXT = "[0123456789012345678901234]";
+	const TO_ROW_END = `[${"0".repeat(36)}]tail`;
+
+	it("goes on with every Up and Down, and comes back to the column it left", () => {
+		assert.deepStrictEqual(mount(TWO_ROWS).env.render().slice(0, 5), [
+			"top row of text!",
+			"xx",
+			"[012345678901234567",
+			"8901234] tail",
+			"bottom row of txt",
+		]);
+		for (const [value, key, trail] of [
+			[TWO_ROWS, DOWN, [0, 17, 20, 47, 53, 70]],
+			[TWO_ROWS, DOWN, [4, 19, 20, 47, 57, 70]],
+			[TWO_ROWS, DOWN, [9, 19, 20, 48, 62, 70]],
+			[TWO_ROWS, DOWN, [15, 19, 20, 52, 68, 70]],
+			[TWO_ROWS, UP, [53, 47, 20, 17, 0]],
+			[TWO_ROWS, UP, [57, 47, 20, 19, 4, 0]],
+			[TWO_ROWS, UP, [68, 52, 20, 19, 15, 0]],
+			[THREE_ROWS, DOWN, [0, 17, 20, 69, 75, 92]],
+			[THREE_ROWS, DOWN, [15, 19, 20, 69, 90, 92]],
+			[THREE_ROWS, UP, [75, 69, 20, 17, 0]],
+			[THREE_ROWS, UP, [90, 73, 20, 19, 15, 0]],
+			[OWN_LINE, DOWN, [0, 17, 44, 45, 62]],
+			[OWN_LINE, DOWN, [15, 17, 44, 60, 62]],
+			[OWN_LINE, UP, [45, 44, 17, 0]],
+			[OWN_LINE, UP, [60, 44, 17, 15, 0]],
+			[WHOLE_TEXT, DOWN, [0, 27]],
+			[WHOLE_TEXT, UP, [27, 0]],
+			[TO_ROW_END, DOWN, [0, 38, 42]],
+			[TO_ROW_END, UP, [42, 0]],
+			[TO_ROW_END, UP, [38, 0]],
+		] as const) {
+			assert.deepStrictEqual(mount(value).press(key, trail[0]), trail, `${JSON.stringify(key)} in ${value}`);
+		}
+	});
+
+	it("goes on with PageUp and PageDown, and selects over the mark with Shift", () => {
+		assert.deepStrictEqual(mount(THREE_ROWS, 3).press(PAGE_DOWN, 17), [17, 69, 75, 92]);
+		assert.deepStrictEqual(mount(THREE_ROWS, 3).press(PAGE_UP, 90), [90, 20, 15, 0]);
+
+		const { env, area } = mount(TWO_ROWS);
+		const selected = (key: string) => {
+			env.sendKey(area, key);
+			return [area.selectionStart, area.selectionEnd];
+		};
+		area.setSelectionRange(17, 17);
+		assert.deepStrictEqual(selected("\x1b[1;2B"), [17, 20]);
+		assert.deepStrictEqual(selected("\x1b[1;2B"), [17, 47]);
+		area.setSelectionRange(52, 52);
+		assert.deepStrictEqual(selected("\x1b[1;2A"), [20, 52]);
+		assert.deepStrictEqual(selected("\x1b[1;2A"), [19, 52]);
+	});
+
+	it("puts the caret on the clicked row, at the end of the mark that is there", () => {
+		for (const [value, rows] of [
+			[TWO_ROWS, { 2: 20, 3: 47 }],
+			[THREE_ROWS, { 2: 20, 4: 69 }],
+			[OWN_LINE, { 1: 17, 2: 44 }],
+			[WHOLE_TEXT, { 0: 0, 1: 27 }],
+		] as const) {
+			const box = mount(value);
+			for (const [row, offset] of Object.entries(rows)) {
+				for (const x of [0, 3, 7]) {
+					assert.deepStrictEqual(box.click(x, Number(row)), { offset, row: Number(row) }, `(${x}, ${row}) in ${value}`);
+				}
+			}
+		}
+		const box = mount(THREE_ROWS);
+		assert.strictEqual(box.click(18, 2).offset, 20);
+		assert.strictEqual(box.click(19, 2).offset, 20);
+		assert.strictEqual(box.click(13, 4).offset, 71);
+		assert.strictEqual(box.click(1, 3).offset, 20, "the near end of the mark on a row without either");
+		assert.strictEqual(box.click(17, 3).offset, 69);
+		assert.strictEqual(box.click(19, 3).offset, 69);
+	});
+
+	it("takes the whole mark into a drag over any of its rows", () => {
+		const { env, area } = mount(THREE_ROWS);
+		for (const y of [2, 3, 4]) {
+			for (const x of [1, 9]) {
+				env.pointer.handle(ptr("press", 1, 0), false);
+				env.pointer.handle(ptr("drag", x, y), false);
+				env.pointer.handle(ptr("release", x, y), false);
+				assert.deepStrictEqual([area.selectionStart, area.selectionEnd], [1, 69], `to (${x}, ${y})`);
+				mock.timers.tick(1000);
+			}
+		}
+	});
+
+	it("gets on in the direction of the key from anywhere in random text", () => {
+		let seed = 1;
+		const random = (below: number) => {
+			seed = (seed * 48271) % 2147483647;
+			return seed % below;
+		};
+		const text = () => Array.from({ length: random(40) }, () => "ab  \n"[random(5)]).join("");
+		for (let round = 0; round < 300; round++) {
+			const value = `${text()}[${"0".repeat(19 + random(50))}]${text()}`;
+			const { env, area } = mount(value, 4);
+			for (let step = 0; step < 30; step++) {
+				if (random(8) === 0) area.setSelectionRange(random(value.length + 1), random(value.length + 1));
+				const before = area.selectionStart;
+				area.setSelectionRange(before, before);
+				const key = [UP, DOWN, PAGE_UP, PAGE_DOWN][random(4)]!;
+				env.sendKey(area, key);
+				const after = area.selectionStart;
+				const moved = key === UP || key === PAGE_UP ? after < before || before === 0 : after > before || before === value.length;
+				assert.ok(moved, `${JSON.stringify(key)} went from ${before} to ${after} in ${JSON.stringify(value)}`);
+			}
+		}
+	});
+});

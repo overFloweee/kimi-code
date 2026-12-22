@@ -504,23 +504,42 @@ function unitInRow(
 	return undefined;
 }
 
+/**
+ * The end of a character or an atomic mark that the caret goes to from a cell of a row: the nearer one, or for a mark
+ * that wraps the one the caret is drawn at on that row. On a row that has neither, Up and Down go on to the end in
+ * their `direction`, or the caret would come back to where it was.
+ */
+function caretStop(row: VisualRow, unit: OffsetRange, nearEnd: boolean, direction: number): number {
+	if (unit.start < row.start || unit.end > row.end) {
+		if (unit.start >= row.start) return unit.start;
+		// After the last character of a row that wraps, the caret is drawn on the next row.
+		if (unit.end < row.end || (unit.end === row.end && row.hardBreak)) return unit.end;
+		if (direction !== 0) return direction < 0 ? unit.start : unit.end;
+	}
+	return nearEnd ? unit.end : unit.start;
+}
+
+/** The caret offset for a cell; `direction` is below 0 when the caret moves up to it, and above 0 when down. */
 function offsetInLayout(
 	layout: ControlLayout,
 	visualLine: number,
 	visualCol: number,
 	marks: readonly TextAreaMark[],
+	direction = 0,
 ): number {
 	const { rows, graphemes } = layout;
 	const row = rows[Math.max(0, Math.min(rows.length - 1, visualLine))]!;
 	const column = Math.max(0, visualCol);
 	const unit = unitInRow(graphemes, row, column, marks);
-	if (unit) return 2 * (column - unit.column) < unit.width ? unit.start : unit.end;
+	if (unit) return caretStop(row, unit, 2 * (column - unit.column) >= unit.width, direction);
 	if (!row.hardBreak && row.end > row.start) {
 		const lastIdx = findGraphemeIndex(graphemes, row.end) - 1;
 		if (lastIdx >= 0 && graphemes[lastIdx]!.start >= row.start) {
 			const candidate = graphemes[lastIdx]!.start;
 			for (const mark of marks) {
-				if (mark.atomic && mark.start < candidate && candidate < mark.end) return mark.start;
+				if (mark.atomic && mark.start < candidate && candidate < mark.end) {
+					return caretStop(row, mark, mark.start < row.start, direction);
+				}
 			}
 			return candidate;
 		}
@@ -1455,7 +1474,7 @@ export abstract class TextControl extends Element {
 			this.preferredColumn = null;
 		} else {
 			const targetLine = Math.max(0, Math.min(layout.rows.length - 1, pos.line + deltaRows));
-			nextOffset = offsetInLayout(layout, targetLine, targetCol, this.markList);
+			nextOffset = offsetInLayout(layout, targetLine, targetCol, this.markList, deltaRows);
 			this.preferredColumn = targetCol;
 		}
 		if (!extendSelection) this.anchorOffset = nextOffset;
