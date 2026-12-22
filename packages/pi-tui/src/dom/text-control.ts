@@ -683,12 +683,13 @@ export abstract class TextControl extends Element {
 		return Math.max(this.anchorOffset, this.focusOffset);
 	}
 
-	/** The rows a TextArea is scrolled by. The next layout brings what is set into range. */
+	/** The rows a TextArea is scrolled by. The next layout brings what is set into range. An Input stays at 0. */
 	get scrollTop(): number {
 		return this.currentScrollTop;
 	}
 
 	set scrollTop(next: number) {
+		if (this.isSingleLine()) return;
 		this.pendingCaretReveal = false;
 		const clamped = Math.max(0, finiteInt(next, this.currentScrollTop));
 		if (clamped === this.currentScrollTop) return;

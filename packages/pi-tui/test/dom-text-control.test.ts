@@ -280,6 +280,18 @@ describe("DOM Input and TextArea", () => {
 		assert.strictEqual(area.marks.length, 0);
 	});
 
+	it("keeps an Input at scrollTop 0, and its text on the screen", () => {
+		const env = createTestEnv(10, 3);
+		const input = new Input();
+		input.value = "abc";
+		env.document.root.append(input);
+		env.render();
+		input.scrollTop = 2;
+		assert.strictEqual(input.scrollTop, 0);
+		assert.strictEqual(env.render()[0], "abc");
+		assert.strictEqual(input.scrollTop, 0);
+	});
+
 	it("draws the selected text inverse and keeps the colors under it", () => {
 		const env = createTestEnv(10, 2);
 		const area = new TextArea();
