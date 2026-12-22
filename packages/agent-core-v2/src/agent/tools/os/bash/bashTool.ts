@@ -250,11 +250,9 @@ export class BashTool implements IBashTool {
     const command = view.host.osKind === 'Windows' ? rewriteWindowsNullRedirect(args.command) : args.command;
     const description = startsInBackground ? args.description!.trim() : foregroundDescription(args);
     const timeoutMs = startsInBackground
-      ? args.disable_timeout
-        ? undefined
-        : args.timeout === undefined
-          ? this.detachTimeoutMs()
-          : normalizeTimeoutMs(args.timeout, true)
+      ? args.timeout === undefined
+        ? this.detachTimeoutMs()
+        : normalizeTimeoutMs(args.timeout, true)
       : foregroundTimeoutMs;
     const candidateOutputFile = this.taskOutputs.openExternalFile === undefined
       ? undefined
@@ -472,7 +470,7 @@ export class BashTool implements IBashTool {
         taskId,
         proc,
         resultBuilder,
-        timeoutMs ?? foregroundTimeoutMs,
+        timeoutMs,
         {
           status,
           stopReason,
