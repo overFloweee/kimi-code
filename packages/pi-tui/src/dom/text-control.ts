@@ -564,8 +564,9 @@ function finiteInt(value: number, fallback: number): number {
 }
 
 /**
- * What Input and TextArea share: editable text with a caret, a selection and an undo history. It takes the focus on a
- * press, and edits its text by the keys, pastes and drags that no listener cancelled.
+ * What Input and TextArea share: editable text with a caret, a selection and an undo history. Keys and pastes edit the
+ * text. A press takes the focus and places the caret, and a drag from it selects. A listener that cancels the keydown,
+ * paste or pointerdown event stops what it would do.
  *
  * Offsets count UTF-16 code units of `value`, as in a browser. The caret and the ends of the selection never stand
  * inside a character or an atomic mark. Sizes and scroll positions are in cells.
@@ -820,15 +821,16 @@ export abstract class TextControl extends Element {
 
 	/**
 	 * A range over `value` from `start` to `end`, to ask where that text is, as a browser's createValueRange() gives.
-	 * Fractions are dropped, and an end before the start gives an empty range at the start. Throws a RangeError for an
-	 * offset below 0 or past the end of the value. A password counts as the characters it shows.
+	 * Fractions are dropped, and an end before the start gives an empty range at the start. An offset below 0 or past
+	 * the end of the value throws a RangeError, where a browser throws an IndexSizeError. A password counts as the
+	 * characters it shows.
 	 *
 	 * Text scrolled out of the control still has a position, outside the control's box. While the control is hidden or
 	 * not laid out, the range has no rects and a box of zeros.
 	 *
-	 * It differs from a browser in two ways. An empty range where a line wraps, or after a newline at the end, is at the
-	 * cell where the caret is drawn, not at the end of the row before. And the range keeps its offsets when the text
-	 * changes: it reads the text and the layout each time it is asked, so make a new one after an edit.
+	 * It gives other positions than a browser in two cases. An empty range where a line wraps, or after a newline at the
+	 * end, is at the cell where the caret is drawn, not at the end of the row before. And the range keeps its offsets
+	 * when the text changes: it reads the text and the layout each time it is asked, so make a new one after an edit.
 	 */
 	createValueRange(start: number, end: number): OpaqueRange {
 		const from = this.checkedOffset(start);
