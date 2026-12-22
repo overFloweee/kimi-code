@@ -41,6 +41,16 @@ export class PlacedRect implements Rect {
 
 export const EMPTY_RECT: Rect = new PlacedRect(0, 0, 0, 0);
 
+/** The smallest box around `rects`, or undefined when there are none. */
+export function boxAround(rects: readonly Rect[]): Rect | undefined {
+	if (rects.length === 0) return undefined;
+	const x = Math.min(...rects.map((rect) => rect.x));
+	const y = Math.min(...rects.map((rect) => rect.y));
+	const right = Math.max(...rects.map((rect) => rect.x + rect.width));
+	const bottom = Math.max(...rects.map((rect) => rect.y + rect.height));
+	return { x, y, width: right - x, height: bottom - y };
+}
+
 /** How an element is sized and placed as a child of a Box. */
 export interface FlexItemStyle {
 	/**
@@ -1058,11 +1068,12 @@ export abstract class Element {
 		return { x: 0, y: 0, width: 0, height: 0 };
 	}
 
-	/** The boxes the element covers in screen cells; empty while hidden, not laid out, or not in a document. */
+	/**
+	 * The boxes the element covers, in screen cells as of the last layout: one, or one per row for a Span. Empty while
+	 * the element is hidden, not laid out, or not in a document.
+	 */
 	getClientRects(): readonly Rect[] {
-		if (!rendered(this) || this[layoutSymbol].rect === EMPTY_RECT) return [];
-		const rect = this.getBoundingClientRect();
-		return rect.width === 0 && rect.height === 0 ? [] : [rect];
+		return rendered(this) && this[layoutSymbol].rect !== EMPTY_RECT ? [this.getBoundingClientRect()] : [];
 	}
 }
 

@@ -288,14 +288,24 @@ describe("DOM focus and events", () => {
 		assert.strictEqual(document.activeElement, fieldB);
 	});
 
-	it("reports the client rect of a TextBlock once it is laid out", () => {
+	it("gives a laid-out block one client rect, and none while it is hidden or not in the document", () => {
 		const { document, render } = createHarness(10, 6);
 		const block = new TextBlock("alpha beta gamma");
-		document.root.append(block);
+		const empty = new Box();
+		const parent = new Box();
+		parent.append(block, empty);
+		assert.deepStrictEqual(block.getClientRects(), []);
+		document.root.append(parent);
 		assert.deepStrictEqual(block.getClientRects(), []);
 		render();
 
 		assert.deepStrictEqual(block.getClientRects(), [{ x: 0, y: 0, width: 10, height: 2 }]);
+		assert.deepStrictEqual(empty.getClientRects(), [{ x: 0, y: 2, width: 10, height: 0 }]);
+		parent.hidden = true;
+		assert.deepStrictEqual(block.getClientRects(), []);
+		parent.hidden = false;
+		parent.remove();
+		assert.deepStrictEqual(block.getClientRects(), []);
 	});
 
 	it("fires blur on element removal, ignores hidden modal dialogs, and falls back to host focus when a saved element is removed", () => {
