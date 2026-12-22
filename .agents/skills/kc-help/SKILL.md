@@ -27,7 +27,6 @@ disable-model-invocation: true
 - [08 - 用 24 条工程原则名称精准纠偏](references/guide/08-principles.md)
 - [09 - 持续改进技能与仓库防错环境](references/guide/09-make-it-yours.md)
 - [10 - 常用提示词配方与常见误区](references/guide/10-recipes-and-pitfalls.md)
-- 互动网页课堂：[kc-stack 5 分钟互动教程（浏览器打开即用）](references/kc-stack-tutorial.html)
 - 速查卡片：[如何组织提示词](references/prompting.md)、[可直接复用的提示词模板](references/recipes.md)
 
 ## 弄清用户的真实诉求
